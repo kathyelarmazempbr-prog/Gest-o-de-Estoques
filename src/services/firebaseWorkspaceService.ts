@@ -207,9 +207,7 @@ export async function fetchWorkspaceFromFirestore(role: UserRole): Promise<Works
   const canSeeRefs = role === 'editor' || role === 'admin';
   let docsMap = new Map<string, Record<string, unknown>>();
   try {
-    const q = canSeeRefs
-      ? query(collection(db, SECTIONS_COL), limit(800))
-      : query(collection(db, SECTIONS_COL), where('editorOnly', '==', false), limit(500));
+    const q = query(collection(db, SECTIONS_COL), limit(800));
     const snap = await getDocs(q);
     docsMap = new Map(snap.docs.map((d) => [d.id, d.data() as Record<string, unknown>]));
   } catch (err) {
