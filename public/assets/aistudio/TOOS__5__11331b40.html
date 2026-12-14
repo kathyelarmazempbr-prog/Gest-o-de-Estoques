@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ressuprimento Falta Teórica (TOOS)</title>
+<style>
+:root{--red:#c8102e;--red2:#9b0c23;--gold:#c9a24b;--bg:#f3f2ef;--card:#fff;--tx:#1b1b1d;--mut:#6b6b70;--bd:#e4e2dd;--ac:#c8102e;--bad:#c8102e;--badbg:#fde8eb;--ok:#1d7a3e;--okbg:#e6f4ea;--warn:#8a6a14;--warnbg:#f6efdc;--hd:#1b1b1d;--hdtx:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f0f10;--card:#1a1a1c;--tx:#f2f1ee;--mut:#a3a3a8;--bd:#2d2d31;--ac:#ff4d63;--bad:#ff6b7d;--badbg:#3a141b;--ok:#6fd48c;--okbg:#15301f;--warn:#e3c46f;--warnbg:#332b12;--hd:#000;--hdtx:#fff}}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.top{background:linear-gradient(135deg,var(--red),var(--red2));color:#fff;padding:22px 20px 26px;display:flex;align-items:center;gap:16px;border-bottom:4px solid var(--gold)}
+.bow{width:64px;height:64px;flex:none;background:#fff;border-radius:14px;display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.bow svg{width:44px;height:44px}
+h1{font:700 30px/1.05 "Barlow Condensed","Arial Narrow",Impact,sans-serif;letter-spacing:.02em;margin:0 0 4px;text-transform:uppercase}
+.sub{margin:0;opacity:.9;max-width:62ch}
+main{max-width:1680px;margin:0 auto;padding:14px 10px 24px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:16px}
+#drop{border:2px dashed var(--bd);border-radius:12px;padding:22px;text-align:center;cursor:pointer;font-weight:600;transition:border-color .2s,background .2s}
+#drop:hover,#drop.on{border-color:var(--red);background:var(--badbg)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{padding:4px 12px;border-radius:99px;border:1px solid var(--bd);color:var(--mut);font-size:12px}
+.chip.ok{color:var(--ok);background:var(--okbg);border-color:transparent;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-top:3px solid var(--gold);border-radius:12px;padding:12px 14px}
+.kpi:nth-child(2),.kpi:nth-child(4){border-top-color:var(--red)}
+.kpi:nth-child(2) b,.kpi:nth-child(4) b{color:var(--bad)}
+.kpi.click{cursor:pointer;transition:box-shadow .15s,border-color .15s}.kpi.click:hover{border-color:var(--red)}.kpi.act-on{box-shadow:0 0 0 2px var(--red);border-color:var(--red)}
+.kpi b{display:block;font:700 28px/1.1 "Barlow Condensed","Arial Narrow",sans-serif}.kpi span{color:var(--mut);font-size:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+input,select,button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 10px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+button{cursor:pointer;font-weight:600}button:hover{border-color:var(--red);color:var(--red)}
+.wrap{overflow-x:auto;border:1px solid var(--bd);border-radius:12px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{padding:5px 6px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}
+th{position:sticky;top:0;background:var(--hd);color:var(--hdtx);cursor:pointer;font-size:11px;font-weight:600;white-space:normal;line-height:1.15;vertical-align:bottom}
+th:hover{background:var(--red)}
+tbody tr:hover{background:var(--badbg)}
+td:nth-child(1),td:nth-child(2),th:nth-child(1),th:nth-child(2){text-align:left}
+td:nth-child(4),th:nth-child(4){text-align:center}
+td:nth-child(2){white-space:normal;min-width:130px;line-height:1.25}
+td input{width:58px;padding:3px 5px;font-size:12px;text-align:right}
+.tag{padding:2px 7px;border-radius:99px;font-size:11px;font-weight:700}
+.t-need{background:var(--red);color:#fff}.t-ok{background:var(--okbg);color:var(--ok)}.t-na{background:var(--warnbg);color:var(--warn)}
+.neg{color:var(--bad)}.note{color:var(--mut);font-size:12px;margin-top:10px}
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
+.slot{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;padding:12px 14px;background:var(--card);border:1px dashed var(--bd);border-radius:12px;cursor:pointer;min-width:0;transition:border-color .2s}
+.slot i{grid-row:span 2;width:30px;height:30px;border-radius:50%;border:1px solid var(--bd);display:grid;place-items:center;font-style:normal;color:var(--mut)}
+.slot b{font-size:13px}
+.slot span{color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot:hover,.slot.on,.slot:focus-within{border-color:var(--red)}
+.slot.ok{border-style:solid;border-left:3px solid var(--ok)}
+.slot.ok i{background:var(--ok);border-color:var(--ok);color:#fff}
+.act{display:flex;align-items:center;gap:12px;margin-bottom:16px;color:var(--mut);font-size:12px}
+button.p{background:var(--red);color:#fff;border-color:var(--red);padding:9px 18px}
+button.p:hover{background:var(--red2);color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:disabled:hover{border-color:var(--bd);color:#fff}
+@media (max-width:600px){.top{padding:16px}h1{font-size:24px}.bow{width:52px;height:52px}}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;600&display=swap">
+</head>
+<body>
+<header class="top"><div class="bow"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M2 11 L22 19 L42 11 L42 33 L22 25 L2 33Z" fill="#c8102e"/></svg></div><div><h1>Ressuprimento Falta Teórica (TOOS)</h1></div></header>
+<main>
+
+<div class="slots" id="slots"></div>
+<div class="act"><button id="go" class="p" disabled>Carregar dados</button></div>
+
+<div id="res" hidden>
+  <div class="kpis" id="kpis"></div>
+  <div class="bar">
+    <input id="q" placeholder="Buscar código ou descrição…" size="26">
+    <select id="f"><option value="all">Todos</option><option value="need">Só ressuprimento</option><option value="ok">Só OK</option><option value="nd">Sem demanda</option></select>
+    <select id="fc"><option value="all">Cesta: todos</option><option value="in">Só itens da cesta</option><option value="out">Só fora da cesta</option></select>
+    <button id="bx">Exportar CSV</button>
+    <button id="bc">Limpar demandas</button>
+  </div>
+  <div class="wrap"><table><thead><tr id="th"></tr></thead><tbody id="tb"></tbody></table></div>
+  <p class="note">A demanda (HL) depende do item: para os itens da <b>cesta especial</b> (coluna “CESTA STOCK OUT 2026” = SIM na Lista de Produtos) é o valor da coluna “PE Min (Hl)” do arquivo de Demanda; para todos os <b>demais itens</b> é o valor da coluna “Demanda” × 1,5; Necessidade = Demanda − Saldo (HL); Necessidade TOOS = Necessidade + 2 HL, convertida para caixas e paletes (caixas arredondadas para cima; paletes sem arredondar). A demanda vem do arquivo de Demanda (ligada pelo código SAP da 01.11; se a coluna “PE Min (Hl)” não existir, usa “Política de estoque mín. HL” da 01.11 para a cesta); dá para ajustar cada valor à mão (fica salvo neste navegador). Saldo = Disponível (02.05.02) − Saída (CSV). HL = quantidade × Fator Hecto (coluna O da 01.11). Do Disponível (formato “caixas/unidades”) usa-se só o valor antes da barra, sem as unidades soltas.</p>
+</div>
+
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const src={est:null,lista:null,fh:null,saida:null,dem:null};
+const NAMES={est:"02.05.02",lista:"Lista de Produtos",saida:"Saída",fh:"01.11",dem:"Demanda"};
+const nm={};
+const TOOS_EXTRA=2; // HL somados à necessidade
+const DEM_MULT=1.5; // itens fora da cesta: demanda = coluna "Demanda" × 1,5
+let view=[],rows=[],sortK="falta",sortD=-1;
+const COLS=[["cod","Código"],["desc","Descrição"],["un","Un"],["cesta","Cesta Stock Out"],["estq","Estoque (cx)"],["estHl","Estoque (HL)"],["saida","Saída (cx)"],["saldo","Saldo (cx)"],["saldoHl","Saldo (HL)"],["dem","Demanda (HL)"],["falta","Necessidade (HL)"],["toos","Necessidade TOOS (HL)"],["toosPal","Necessidade TOOS (palete)"],["toosCx","Necessidade TOOS (cx)"],["st","Status"]];
+let dem={};try{dem=JSON.parse(localStorage.getItem("toos_dem")||"{}")}catch(e){}
+const saveDem=()=>{try{localStorage.setItem("toos_dem",JSON.stringify(dem))}catch(e){}};
+const num=v=>{if(v==null||v==="")return NaN;if(typeof v==="number")return v;let s=String(v).trim().replace(/\./g,"").replace(",",".");return s===""?NaN:Number(s)};
+const fmt=(v,d=2)=>v==null||isNaN(v)?"–":v.toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d});
+
+const H=x=>String(x).trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const findPol=t=>{if(!(t&&t[0]))return -1;const h=t[0].map(x=>H(x).replace(/\s+/g," "));
+  const i=h.findIndex(x=>x==="PE MIN (HL)"); // coluna L "PE Min (Hl)"
+  return i>=0?i:h.findIndex(x=>x.includes("POLITICA")&&x.includes("MIN"))};
+function parseDisp(s,fator){ // "1.167/04" ou "95/01-"
+  s=String(s==null?"":s).trim();if(!s)return 0;
+  if(s.endsWith("-")||s.startsWith("-"))return 0; // negativo → arredonda para zero
+  const p=s.split("/");const a=parseInt(p[0].replace(/\./g,""),10)||0;
+  return a;
+}
+function csvRows(t){return t.replace(/^\uFEFF/,"").split(/\r?\n/).filter(l=>l.trim()).map(l=>l.split(";"))}
+
+async function load(files){
+  for(const f of files){
+    try{
+      if(/\.csv$/i.test(f.name)){src.saida=csvRows(await f.text());nm.saida=f.name;continue}
+      const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
+      const r=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:""});
+      const h=(r[0]||[]).map(x=>String(x).trim());
+      const k=h.includes("CodigoProduto")?"saida":h.includes("SKU")&&(h.includes("Demanda")||findPol([h])>=0)?"dem":h.includes("COD")&&h.includes("ATIVO")?"lista":h.includes("Disponivel")?"est":h.includes("Fator Hecto")?"fh":null;
+      if(k){src[k]=r;nm[k]=f.name}
+    }catch(e){console.error(f.name,e)}
+  }
+  paint();
+  $("go").disabled=!["est","lista","saida","fh"].every(k=>src[k]);
+}
+
+function build(){
+  const idx=(r,n)=>r[0].map(x=>String(x).trim()).indexOf(n);
+  // Fator hecto (coluna O = índice 14)
+  let ih=idx(src.fh,"Fator Hecto");if(ih<0)ih=14;const ic=idx(src.fh,"Código");
+  const fh={},sap={},cp={},is=idx(src.fh,"Código Produto SAP"),ipl=idx(src.fh,"Caixas Pallet");src.fh.slice(1).forEach(r=>{const c=num(r[ic<0?0:ic]);if(!isNaN(c)){fh[c]=num(r[ih]);cp[c]=num(r[ipl]);const s=num(r[is]);if(s>0)sap[s]=c}});
+  // Estoque 02.05.02
+  const ip=idx(src.est,"Produto"),id=idx(src.est,"Disponivel"),iu=idx(src.est,"Unidade"),ifa=idx(src.est,"Fator");
+  const est={};src.est.slice(1).forEach(r=>{const c=num(r[ip]);if(isNaN(c))return;const fa=num(r[ifa]);est[c]={un:String(r[iu]).trim(),q:parseDisp(r[id],fa)}});
+  // Saída CSV
+  const hs=src.saida[0].map(x=>x.trim()),jc=hs.indexOf("CodigoProduto"),js=hs.indexOf("Saida");
+  const sa={};src.saida.slice(1).forEach(r=>{const c=num(r[jc]);if(!isNaN(c))sa[c]=(sa[c]||0)+(num(r[js])||0)});
+  // Demanda (liga pelo código SAP = 1º código do SKU). Guarda as duas métricas:
+  // autoPE = coluna "PE Min (Hl)" (itens da cesta) · autoD = coluna "Demanda" (demais itens, × DEM_MULT)
+  const autoPE={},autoD={};
+  if(src.dem){const hd=src.dem[0].map(x=>String(x).trim()),ks=hd.indexOf("SKU"),kp=findPol(src.dem),kd=hd.indexOf("Demanda");
+    src.dem.slice(1).forEach(r=>{const sp=parseInt(String(r[ks]).split("/")[0],10),c=sap[sp];if(c==null)return;
+      if(kp>=0){const d=num(r[kp]);if(!isNaN(d))autoPE[c]=d}
+      if(kd>=0){const d=num(r[kd]);if(!isNaN(d))autoD[c]=d}})}
+  // Se a coluna de política de estoque mín. HL estiver na 01.11 (e não no arquivo de demanda), usa ela direto pelo código
+  const pf=findPol(src.fh);
+  if(pf>=0&&findPol(src.dem)<0)src.fh.slice(1).forEach(r=>{const c=num(r[ic<0?0:ic]),d=num(r[pf]);if(!isNaN(c)&&!isNaN(d))autoPE[c]=d});
+  // Lista: ativos
+  const lc=idx(src.lista,"COD"),lp=idx(src.lista,"PRODUTO"),la=idx(src.lista,"ATIVO"),lm=idx(src.lista,"DISP MKTPLACE");
+  const lcs=src.lista[0].findIndex(x=>/^CESTA STOCK OUT/.test(H(x))); // coluna "CESTA STOCK OUT 2026"
+  const nrm=v=>String(v).trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  rows=[];src.lista.slice(1).forEach(r=>{
+    if(nrm(r[la])!=="SIM"||(lm>=0&&nrm(r[lm])!=="NAO"))return;
+    const cod=num(r[lc]);if(isNaN(cod))return;
+    const e=est[cod]||{un:"–",q:0},f=fh[cod],s=sa[cod]||0;
+    const cv=lcs>=0?nrm(r[lcs]):"",cesta=cv!==""&&cv!=="NAO"; // marcado (SIM) = item da cesta especial
+    const pe=autoPE[cod]??NaN,dd=autoD[cod]??NaN,auto=cesta?pe:dd*DEM_MULT;
+    const saldo=e.q-s,semF=f==null||isNaN(f);
+    rows.push({cod,desc:String(r[lp]).trim(),un:e.un,cesta,auto,fh:f,cpal:cp[cod],estq:e.q,estHl:semF?NaN:e.q*f,saida:s,saldo,saldoHl:semF?NaN:saldo*f,semF});
+  });
+  $("res").hidden=false;
+  $("th").innerHTML=COLS.map(([k,l])=>`<th data-k="${k}">${l}</th>`).join("");
+  $("th").onclick=e=>{const k=e.target.dataset.k;if(!k)return;sortD=sortK===k?-sortD:1;sortK=k;render()};
+  render();
+}
+
+function calc(r){
+  const d=dem[r.cod];r.dem=d===undefined||d===""?r.auto:Number(d);
+  const bad=r.semF||isNaN(r.dem);
+  r.falta=bad?NaN:Math.max(0,r.dem-r.saldoHl); // Necessidade = Demanda (col. L) - Saldo HL
+  r.toos=bad?NaN:(r.falta>0?r.falta+TOOS_EXTRA:0); // TOOS = Necessidade + 2 HL
+  const okc=!isNaN(r.toos)&&r.fh>0;
+  r.toosPal=okc&&r.cpal>0?r.toos/r.fh/r.cpal:NaN;
+  r.toosCx=okc?Math.ceil(r.toos/r.fh):NaN;
+  if(r.semF)r.st="sem fator";else if(isNaN(r.dem))r.st="sem demanda";else r.st=r.falta>0?"ressuprimento":"ok";
+  return r;
+}
+
+function render(){
+  rows.forEach(calc);
+  const q=$("q").value.toLowerCase(),f=$("f").value,fc=$("fc").value;
+  let v=rows.filter(r=>(fc==="all"||(fc==="in")===r.cesta)&&(!q||String(r.cod).includes(q)||r.desc.toLowerCase().includes(q))&&(f==="all"||(f==="need"&&r.st==="ressuprimento")||(f==="ok"&&r.st==="ok")||(f==="nd"&&r.st!=="ressuprimento"&&r.st!=="ok")));
+  v.sort((a,b)=>{let x=a[sortK],y=b[sortK];const nx=typeof x==="number"&&isNaN(x),ny=typeof y==="number"&&isNaN(y);if(nx!==ny)return nx?1:-1;return (x>y?1:x<y?-1:0)*sortD});
+  view=v;
+  const cls={ressuprimento:"t-need",ok:"t-ok"};
+  $("tb").innerHTML=v.map(r=>`<tr><td>${r.cod}</td><td>${r.desc}</td><td>${r.un}</td><td>${r.cesta?'<span class="tag t-ok">SIM</span>':"–"}</td><td>${fmt(r.estq,0)}</td><td>${fmt(r.estHl)}</td><td>${fmt(r.saida,0)}</td><td class="${r.saldo<0?"neg":""}">${fmt(r.saldo,0)}</td><td class="${r.saldoHl<0?"neg":""}"><b>${fmt(r.saldoHl)}</b></td><td><input data-c="${r.cod}" type="number" step="0.01" min="0" value="${dem[r.cod]??(isNaN(r.auto)?"":+r.auto.toFixed(3))}"></td><td>${fmt(r.falta)}</td><td class="${r.st==="ressuprimento"?"neg":""}"><b>${fmt(r.toos)}</b></td><td class="${r.st==="ressuprimento"?"neg":""}">${fmt(r.toosPal)}</td><td class="${r.st==="ressuprimento"?"neg":""}">${fmt(r.toosCx,0)}</td><td><span class="tag ${cls[r.st]||"t-na"}">${r.st}</span></td></tr>`).join("");
+  // Cards: refletem busca + filtro de cesta; clicar neles aplica/limpa filtros
+  const base=rows.filter(r=>(fc==="all"||(fc==="in")===r.cesta)&&(!q||String(r.cod).includes(q)||r.desc.toLowerCase().includes(q)));
+  const tot=(a,k)=>a.reduce((s,r)=>s+(isNaN(r[k])?0:r[k]),0),nr=a=>a.filter(r=>r.st==="ressuprimento"),n=nr(base);
+  const ci=rows.filter(r=>r.cesta),fo=rows.filter(r=>!r.cesta);
+  const sm=(lb,a)=>[`${fmt(tot(nr(a),"toos"))} HL`,`${lb} · ${nr(a).length} de ${a.length} itens em ressuprimento`];
+  const cards=[
+    {x:base.length,l:"Produtos",a:"all",on:f==="all"&&fc==="all"},
+    {x:n.length,l:"Em ressuprimento",a:"need",on:f==="need"},
+    {x:base.filter(r=>r.st==="sem demanda").length,l:"Sem demanda informada",a:"nd",on:f==="nd"},
+    {x:fmt(tot(n,"toos")),l:"Necessidade TOOS total (HL)",a:"need",on:f==="need"},
+    {x:sm("Cesta",ci)[0],l:sm("Cesta",ci)[1],a:"in",on:fc==="in"},
+    {x:sm("Fora da cesta",fo)[0],l:sm("Fora da cesta",fo)[1],a:"out",on:fc==="out"}];
+  $("kpis").innerHTML=cards.map(c=>`<div class="kpi click${c.on?" act-on":""}" role="button" tabindex="0" data-a="${c.a}">${"<b>"+c.x+"</b>"}<span>${c.l}</span></div>`).join("");
+}
+
+$("tb").addEventListener("change",e=>{const c=e.target.dataset.c;if(!c)return;dem[c]=e.target.value;saveDem();const p=document.activeElement;render()});
+const kpiAct=e=>{const k=e.target.closest(".kpi[data-a]");if(!k)return;const a=k.dataset.a,on=k.classList.contains("act-on");
+  if(a==="all"){$("f").value="all";$("fc").value="all";$("q").value=""}
+  else if(a==="in"||a==="out")$("fc").value=on?"all":a;
+  else $("f").value=on?"all":a;
+  render()};
+$("kpis").onclick=kpiAct;$("kpis").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();kpiAct(e)}};
+$("fc").onchange=render;$("q").oninput=render;$("f").onchange=render;
+$("bc").onclick=()=>{if(confirm("Apagar todas as demandas digitadas?")){dem={};saveDem();render()}};
+$("bx").onclick=()=>{
+  const h=COLS.map(c=>c[1]).join(";"),k=COLS.map(c=>c[0]);
+  const D={cod:0,toosCx:0,estq:0,saida:0,saldo:0,dem:3};
+  const t=[h].concat(view.map(r=>k.map(x=>{const v=x==="cesta"?(r.cesta?"SIM":"NÃO"):r[x];return typeof v==="number"?(isNaN(v)?"":v.toFixed(D[x]??2).replace(".",",")):'"'+String(v).replace(/"/g,'""')+'"'}).join(";"))).join("\r\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\uFEFF"+t],{type:"text/csv"}));a.download="toos_necessidade.csv";a.click();
+};
+const SUB={est:"Estoque disponível · .xlsx",lista:"Produtos ativos · .xlsx",saida:"Saída do dia · .xlsx",fh:"Fator hecto · .xlsx",dem:"Demanda (HL) · .xlsx"};
+function paint(){$("slots").innerHTML=["est","lista","saida","fh","dem"].map(k=>`<label class="slot ${src[k]?"ok":""}"><input type="file" hidden accept=".xlsx,.xls,.csv"><i>${src[k]?"✓":"+"}</i><b>${NAMES[k]}</b><span>${src[k]?nm[k]:SUB[k]}</span></label>`).join("")}
+paint();
+$("go").onclick=build;
+$("slots").onchange=e=>{if(e.target.files.length)load([...e.target.files])};
+$("slots").ondragover=e=>{e.preventDefault();const s=e.target.closest(".slot");if(s)s.classList.add("on")};
+$("slots").ondragleave=e=>{const s=e.target.closest(".slot");if(s)s.classList.remove("on")};
+$("slots").ondrop=e=>{e.preventDefault();document.querySelectorAll(".slot.on").forEach(x=>x.classList.remove("on"));load([...e.dataTransfer.files])};
+</script>
+</body>
+</html>

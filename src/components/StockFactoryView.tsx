@@ -1,0 +1,556 @@
+import React, { useMemo, useState } from 'react';
+import { AlertTriangle, Factory, LayoutGrid, Table as TableIcon } from 'lucide-react';
+import {
+  FabricaItem,
+  FabricaProcessed,
+  ProductionEntry,
+  SkuItem,
+  StockFilters,
+} from '../types/dashboard';
+import { chave, fmt, normFab } from '../utils/formatters';
+import { buildStockCsv } from '../utils/stockProcessor';
+import { downloadCsv } from '../utils/excelIo';
+import { StockFilterBar } from './StockFilterBar';
+
+interface StockFactoryViewProps {
+  dados: SkuItem[];
+  fabrica: FabricaProcessed;
+  prodMap: Record<string, ProductionEntry[]>;
+  prodMsg: string;
+  filters: StockFilters;
+  onFiltersChange: (next: StockFilters) => void;
+  onClearFilters: () => void;
+  filterOptions: {
+    embalagem: string[];
+    marca: string[];
+    grupo: string[];
+    categoria: string[];
+    diasEst: string[];
+    fabrica: string[];
+  };
+  onOpenImport: () => void;
+  canEdit?: boolean;
+}
+
+export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
+  dados,
+  fabrica,
+  prodMap,
+  prodMsg,
+  filters,
+  onFiltersChange,
+  onClearFilters,
+  filterOptions,
+  onOpenImport,
+  canEdit = true,
+}) => {
+  const [viewMode, setViewMode] = useState<'matrix' | 'table'>('matrix');
+
+  const filtered = useMemo(() => {
+    const q = filters.busca.trim().toLowerCase();
+    return fabrica.dadosFab.filter((x) => {
+      if (q && !x.sku.toLowerCase().includes(q) && !x.produto.toLowerCase().includes(q)) {
+        return false;
+      }
+      if (filters.status.length && !filters.status.includes(x.status)) return false;
+      if (filters.abc.length && !filters.abc.includes(x.abc)) return false;
+      if (filters.fabrica.length && !filters.fabrica.includes(x.fabrica)) return false;
+      if (filters.embalagem.length && !filters.embalagem.includes(x.embalagem)) return false;
+      if (filters.marketplace.length && !filters.marketplace.includes(x.marketplace)) return false;
+      if (filters.marca.length && !filters.marca.includes(x.marca)) return false;
+      if (filters.grupo.length && !filters.grupo.includes(x.grupo)) return false;
+      if (filters.categoria.length && !filters.categoria.includes(x.categoria)) return false;
+      if (filters.cestaStockOut.length && !filters.cestaStockOut.includes(x.cestaStockOut)) {
+        return false;
+      }
+      if (filters.diasEst.length && !filters.diasEst.includes(String(Math.round(x.diasEst)))) {
+        return false;
+      }
+      return true;
+    });
+  }, [fabrica.dadosFab, filters]);
+
+  const necPorSku = useMemo(() => {
+    const m = new Map<string, number>();
+    dados.forEach((x) => m.set(x.sku, x.sugestaoPuxada));
+    return m;
+  }, [dados]);
+
+  const uniqueSkus = useMemo(() => {
+    const seen = new Set<string>();
+    let skus: FabricaItem[] = [];
+    filtered.forEach((x) => {
+      if (!seen.has(x.sku)) {
+        seen.add(x.sku);
+        skus.push(x);
+      }
+    });
+    const bq = filters.busca.trim().toLowerCase();
+    if (bq) {
+      const exact = skus.filter(
+        (x) => x.sku.toLowerCase() === bq || String(x.codS4 || '').toLowerCase() === bq
+      );
+      if (exact.length) skus = exact;
+    }
+    return skus.sort((a, b) =>
+      a.produto.localeCompare(b.produto, undefined, { numeric: true, sensitivity: 'base' })
+    );
+  }, [filtered, filters.busca]);
+
+  const kpis = useMemo(() => {
+    const skuCount = new Set(filtered.map((x) => x.sku)).size;
+    const rowsCount = filtered.length;
+    const dispHl = filtered.reduce((s, x) => s + Math.max(0, x.dispHl), 0);
+    const dispPal = filtered.reduce((s, x) => s + (x.dispPal || 0), 0);
+    const semPainel = filtered.filter((x) => x.semPainel).length;
+    return { skuCount, rowsCount, dispHl, dispPal, semPainel };
+  }, [filtered]);
+
+  const handleExport = () => {
+    const cols: { key: keyof FabricaItem; label: string }[] = [
+      { key: 'sku', label: 'COD' },
+      { key: 'produto', label: 'PROD' },
+      { key: 'codS4', label: 'COD S4' },
+      { key: 'fabrica', label: 'FÁBRICA' },
+      { key: 'puxada', label: 'PUXADA' },
+      { key: 'fornMalha', label: 'FORNEC. MALHA' },
+      { key: 'estLibHl', label: 'ESTOQUE LIBERADO (HL)' },
+      { key: 'estRetHl', label: 'RETIDO (HL)' },
+      { key: 'fornHl', label: 'FORNECIMENTO (HL)' },
+      { key: 'dispHl', label: 'DISPONÍVEL (HL)' },
+      { key: 'dispPal', label: 'PALETES DISPONÍVEIS' },
+    ];
+    downloadCsv(
+      buildStockCsv(filtered as unknown as Record<string, unknown>[], cols),
+      'estoque_fabrica.csv'
+    );
+  };
+
+  if (!fabrica.dadosFab.length) {
+    return (
+      <div className="space-y-4">
+        {fabrica.fabMsg && (
+          <div className="flex items-center gap-2.5 rounded-[18px] border border-[#FBBF24]/35 bg-[#FBBF24]/[0.08] px-4 py-3 text-xs text-[#FBBF24]">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{fabrica.fabMsg}</span>
+          </div>
+        )}
+        <div className="note-dashed p-12 text-center">
+          <Factory className="w-10 h-10 mx-auto text-[#B9A5FF] mb-3" />
+          <h2 className="text-lg font-bold text-[#F5F5F7]">Estoque de fábrica indisponível</h2>
+          <p className="text-sm text-[#92939E] max-w-md mx-auto mt-1.5 mb-5">
+            {canEdit ? (
+              <>
+                Envie os arquivos <strong>Malha da semana</strong>, <strong>Painel CDD</strong> e
+                opcionalmente <strong>Produção</strong> junto aos relatórios de estoque.
+              </>
+            ) : (
+              'Nenhum dado de fábrica publicado ainda. Aguarde atualização por um perfil autorizado.'
+            )}
+          </p>
+          {canEdit && (
+            <button type="button" onClick={onOpenImport} className="bt bt-pri h-9 px-5">
+              Importar arquivos de fábrica
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const hojeUtc = (() => {
+    const t = new Date();
+    return Date.UTC(t.getFullYear(), t.getMonth(), t.getDate());
+  })();
+
+  const getProdEntry = (
+    origNome: string,
+    origCod: string,
+    d: FabricaItem,
+    inf: { sap?: string; s4?: string; pca?: string }
+  ): ProductionEntry | undefined => {
+    const candidates = [d.sku, d.codS4, inf.sap, inf.s4, inf.pca];
+    for (const c of candidates) {
+      if (!c) continue;
+      const list =
+        prodMap[`${chave(c)}|N:${normFab(origNome)}`] ||
+        prodMap[`${chave(c)}|B:${String(origCod).toUpperCase()}`];
+      if (list && list.length) {
+        return list.find((it) => it.ts >= hojeUtc);
+      }
+    }
+    return undefined;
+  };
+
+  const hasProdData = Object.keys(prodMap).length > 0;
+  const MAX_MATRIX = 60;
+
+  return (
+    <div className="space-y-5">
+      {(fabrica.fabMsg || prodMsg) && (
+        <div className="space-y-2">
+          {fabrica.fabMsg && (
+            <div className="flex items-center gap-2 rounded-[18px] border border-[#FBBF24]/35 bg-[#FBBF24]/[0.08] px-4 py-2.5 text-xs text-[#FBBF24]">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{fabrica.fabMsg}</span>
+            </div>
+          )}
+          {prodMsg && (
+            <div className="flex items-center gap-2 rounded-[18px] border border-[#FBBF24]/35 bg-[#FBBF24]/[0.08] px-4 py-2.5 text-xs text-[#FBBF24]">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{prodMsg}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3.5">
+        {[
+          { label: 'SKUs na malha', val: fmt(kpis.skuCount), color: '#B9A5FF' },
+          { label: 'SKU × fábrica', val: fmt(kpis.rowsCount), color: '#22D3EE' },
+          { label: 'Disponível (HL)', val: fmt(kpis.dispHl, 1), color: '#65DDA5' },
+          { label: 'Paletes disp.', val: fmt(kpis.dispPal, 1), color: '#D0C4FF' },
+          { label: 'Sem dado CDD', val: fmt(kpis.semPainel), color: '#FBBF24' },
+        ].map((k) => (
+          <div key={k.label} className="glass-card kpi-card px-4 py-4">
+            <div className="text-[13px] font-bold" style={{ color: k.color }}>
+              {k.label}
+            </div>
+            <div className="mt-2.5 text-[28px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
+              {k.val}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="glass-card-static space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="card-title-grad">Disponibilidade nas fábricas</h2>
+            <p className="text-xs text-[#92939E] mt-0.5">
+              Exibindo{' '}
+              <strong className="tabular-nums text-[#F5F5F7]">{fmt(uniqueSkus.length)}</strong>{' '}
+              SKUs na malha (destino Guarabira). A primeira coluna é sempre a fábrica alocada.
+            </p>
+          </div>
+
+          <div className="inline-flex rounded-full border border-white/[0.08] p-0.5 bg-white/[0.03]">
+            <button
+              type="button"
+              onClick={() => setViewMode('matrix')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                viewMode === 'matrix'
+                  ? 'bg-[#B9A5FF]/20 text-[#D0C4FF] border border-[#B9A5FF]/35'
+                  : 'text-[#92939E] hover:text-[#F5F5F7] border border-transparent'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Quadros por SKU</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                viewMode === 'table'
+                  ? 'bg-[#B9A5FF]/20 text-[#D0C4FF] border border-[#B9A5FF]/35'
+                  : 'text-[#92939E] hover:text-[#F5F5F7] border border-transparent'
+              }`}
+            >
+              <TableIcon className="w-3.5 h-3.5" />
+              <span>Tabela consolidada</span>
+            </button>
+          </div>
+        </div>
+
+        <StockFilterBar
+          filters={filters}
+          onChange={onFiltersChange}
+          onClear={onClearFilters}
+          onExportCsv={handleExport}
+          showFabricaFilter
+          options={filterOptions}
+        />
+
+        {uniqueSkus.length === 0 ? (
+          <div className="py-12 text-center text-sm text-[#92939E]">
+            Nenhum SKU encontrado com os filtros atuais.
+          </div>
+        ) : viewMode === 'matrix' ? (
+          <div className="space-y-4">
+            {uniqueSkus.length > MAX_MATRIX && (
+              <p className="text-xs text-[#92939E]">
+                Mostrando {MAX_MATRIX} de {uniqueSkus.length} SKUs — use a busca ou os filtros para
+                refinar.
+              </p>
+            )}
+            <div
+              className={`grid gap-[18px] ${
+                fabrica.fabOrigens.length <= 3 ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'
+              }`}
+            >
+              {uniqueSkus.slice(0, MAX_MATRIX).map((d) => {
+                const inf = fabrica.fabSkuInfo[d.sku] || { sap: '', s4: '', pca: '' };
+                const hlPal = d.hlPorPal || 0;
+                const nec = (necPorSku.get(d.sku) ?? d.sugestaoPuxada) || 0;
+
+                const cel = fabrica.fabOrigens
+                  .map((o) => {
+                    const c = fabrica.fabMapC[`${inf.sap || ''}|${o.cod}`];
+                    const rm = fabrica.fabRowMap[`${d.sku}|${o.cod}`];
+                    const lib = c ? c.est - c.forn : null;
+                    return {
+                      o,
+                      c,
+                      rm,
+                      lib,
+                      pal: lib !== null && hlPal > 0 ? lib / hlPal : null,
+                    };
+                  })
+                  .sort((a, b) => (a.rm ? 0 : 1) - (b.rm ? 0 : 1));
+
+                const fmtCell = (val: number | null | undefined) =>
+                  val === null || val === undefined ? '—' : fmt(val, 0);
+
+                const dense = cel.length >= 6;
+                const cellPad = dense ? 'px-1.5 py-1.5' : 'px-2.5 py-1.5';
+
+                return (
+                  <div
+                    key={d.sku}
+                    className="rounded-[20px] border border-white/[0.08] bg-white/[0.025] p-4 overflow-x-auto hover:border-[#B9A5FF]/35 transition-colors"
+                  >
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs mb-3">
+                      <span className="tabular-nums font-bold text-[#B9A5FF]">{d.sku}</span>
+                      <span className="tabular-nums text-[#92939E]">S4 {d.codS4 || '—'}</span>
+                      <span className="font-bold text-[#F5F5F7]">{d.produto}</span>
+                      <span className="text-[#92939E]">
+                        {hlPal ? `${fmt(hlPal, 1)} hl/plt` : ''}
+                        {d.cxPallet ? ` · ${fmt(d.cxPallet, 0)} cx/plt` : ''}
+                      </span>
+                      <span className="ml-auto text-[#92939E]">
+                        Necessidade:{' '}
+                        <strong className="tabular-nums text-[#22D3EE]">
+                          {nec > 0 ? `${fmt(nec, 0)} PL` : '—'}
+                        </strong>
+                      </span>
+                    </div>
+
+                    <table className="w-full border-collapse text-[11.5px] tabular-nums">
+                      <thead>
+                        <tr>
+                          <th className="w-[1%] whitespace-nowrap" />
+                          {cel.map((z) => (
+                            <th
+                              key={z.o.cod}
+                              className={`${cellPad} text-center border border-white/[0.08] font-semibold leading-tight ${
+                                z.rm
+                                  ? 'bg-[#8B7CFF]/25 text-[#D0C4FF]'
+                                  : 'bg-white/[0.04] text-[#92939E]'
+                              }`}
+                            >
+                              <div className="whitespace-nowrap">{z.o.nome}</div>
+                              <div className="text-[10px] font-normal opacity-75">{z.o.cod}</div>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap">
+                            Estoque Inicial
+                          </td>
+                          {cel.map((z) => (
+                            <td
+                              key={z.o.cod}
+                              className={`${cellPad} text-center border border-white/[0.06] text-[#F5F5F7]/85`}
+                            >
+                              {fmtCell(z.c?.est)}
+                            </td>
+                          ))}
+                        </tr>
+                        <tr>
+                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap">
+                            Fornecimento
+                          </td>
+                          {cel.map((z) => (
+                            <td
+                              key={z.o.cod}
+                              className={`${cellPad} text-center border border-white/[0.06] text-[#F5F5F7]/85`}
+                            >
+                              {fmtCell(z.c?.forn)}
+                            </td>
+                          ))}
+                        </tr>
+                        <tr className="font-bold">
+                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#F5F5F7] whitespace-nowrap">
+                            Estoque Liberado (hl)
+                          </td>
+                          {cel.map((z) => (
+                            <td
+                              key={z.o.cod}
+                              className={`${cellPad} text-center border border-white/[0.06] ${
+                                z.lib === null
+                                  ? 'text-[#92939E]'
+                                  : z.lib > 0
+                                  ? 'bg-[#65DDA5]/15 text-[#65DDA5]'
+                                  : 'bg-[#FF8FA3]/15 text-[#FF8FA3]'
+                              }`}
+                            >
+                              {fmtCell(z.lib)}
+                            </td>
+                          ))}
+                        </tr>
+                        <tr className="font-bold">
+                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#F5F5F7] whitespace-nowrap">
+                            Estoque Liberado (Plts)
+                          </td>
+                          {cel.map((z) => (
+                            <td
+                              key={z.o.cod}
+                              className={`${cellPad} text-center border border-white/[0.06] ${
+                                z.lib === null
+                                  ? 'text-[#92939E]'
+                                  : z.lib > 0
+                                  ? 'bg-[#65DDA5]/15 text-[#65DDA5]'
+                                  : 'bg-[#FF8FA3]/15 text-[#FF8FA3]'
+                              }`}
+                            >
+                              {fmtCell(z.pal)}
+                            </td>
+                          ))}
+                        </tr>
+                        <tr>
+                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap">
+                            Retido
+                          </td>
+                          {cel.map((z) => (
+                            <td
+                              key={z.o.cod}
+                              className={`${cellPad} text-center border border-white/[0.06] text-[#F5F5F7]/80`}
+                            >
+                              {fmtCell(z.c?.ret)}
+                            </td>
+                          ))}
+                        </tr>
+                        <tr>
+                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap">
+                            Trânsito
+                          </td>
+                          {cel.map((z) => (
+                            <td
+                              key={z.o.cod}
+                              className={`${cellPad} text-center border border-white/[0.06] text-[#F5F5F7]/80`}
+                            >
+                              {fmtCell(z.c?.tra)}
+                            </td>
+                          ))}
+                        </tr>
+                        {hasProdData && (
+                          <>
+                            <tr>
+                              <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap">
+                                Plano Produção (hl)
+                              </td>
+                              {cel.map((z) => {
+                                const it = getProdEntry(z.o.nome, z.o.cod, d, inf);
+                                return (
+                                  <td
+                                    key={z.o.cod}
+                                    className={`${cellPad} text-center border border-white/[0.06] text-[#F5F5F7]/80`}
+                                  >
+                                    {it ? fmt(it.qtd, 0) : '—'}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                            <tr>
+                              <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap">
+                                Dt Produção
+                              </td>
+                              {cel.map((z) => {
+                                const it = getProdEntry(z.o.nome, z.o.cod, d, inf);
+                                return (
+                                  <td
+                                    key={z.o.cod}
+                                    className={`${cellPad} text-center border border-white/[0.06] text-[#F5F5F7]/80`}
+                                  >
+                                    {it ? it.data : '—'}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          </>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="overflow-x-auto max-h-[600px]">
+            <table className="glass-table">
+              <thead>
+                <tr>
+                  <th className="text-left">Cód.</th>
+                  <th className="text-left">Produto</th>
+                  <th className="text-left">Cód. S4</th>
+                  <th className="text-left">Fábrica</th>
+                  <th className="text-center">Puxada</th>
+                  <th className="text-right">Fornec. Malha</th>
+                  <th className="text-right">Est. Inicial</th>
+                  <th className="text-right">Retido</th>
+                  <th className="text-right">Fornec.</th>
+                  <th className="text-right">Disp. (HL)</th>
+                  <th className="text-right">Paletes disp.</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((x, idx) => (
+                  <tr key={`${x.sku}-${x.codOrigem}-${idx}`}>
+                    <td className="tabular-nums text-xs text-[#92939E]">{x.sku}</td>
+                    <td className="font-semibold text-[#F5F5F7]">{x.produto}</td>
+                    <td className="tabular-nums text-xs text-[#92939E]">{x.codS4 || '—'}</td>
+                    <td className="text-[#F5F5F7]">
+                      <span className="font-medium">{x.fabrica}</span>{' '}
+                      <span className="text-xs text-[#92939E]">({x.codOrigem})</span>
+                    </td>
+                    <td className="text-center">
+                      <span className={x.puxada === 'DENTRO' ? 'status-pill g' : 'status-pill n'}>
+                        {x.puxada}
+                      </span>
+                    </td>
+                    <td className="text-right tabular-nums text-[#F5F5F7]/85">
+                      {fmt(x.fornMalha, 1)}
+                    </td>
+                    <td className="text-right tabular-nums text-[#F5F5F7]/85">
+                      {x.semPainel ? '—' : fmt(x.estLibHl, 1)}
+                    </td>
+                    <td className="text-right tabular-nums text-[#F5F5F7]/85">
+                      {x.semPainel ? '—' : fmt(x.estRetHl, 1)}
+                    </td>
+                    <td className="text-right tabular-nums text-[#F5F5F7]/85">
+                      {x.semPainel ? '—' : fmt(x.fornHl, 1)}
+                    </td>
+                    <td
+                      className={`text-right tabular-nums font-semibold ${
+                        x.dispHl < 0 ? 'text-[#FF8FA3]' : 'text-[#F5F5F7]'
+                      }`}
+                    >
+                      {x.semPainel ? '—' : fmt(x.dispHl, 1)}
+                    </td>
+                    <td className="text-right tabular-nums font-bold text-[#22D3EE]">
+                      {x.semPainel ? '—' : x.dispPal === null ? 's/ fator' : fmt(x.dispPal, 1)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

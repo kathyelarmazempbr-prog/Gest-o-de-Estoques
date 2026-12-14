@@ -1,0 +1,84 @@
+{
+  "entities": {
+    "SystemBootstrap": {
+      "title": "SystemBootstrap",
+      "description": "One-time initialization sentinel indicating the first administrator has been created.",
+      "type": "object",
+      "properties": {
+        "initialized": { "type": "boolean" },
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["initialized", "adminUid", "createdAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "User profile linked to Firebase Auth UID with matricula login identifier and role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "matricula": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9._-]+$"
+        },
+        "role": { "type": "string", "enum": ["viewer", "editor", "admin"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "matricula", "role", "active", "createdAt", "updatedAt"]
+    },
+    "WorkspaceSummary": {
+      "title": "WorkspaceSummary",
+      "description": "Shared operational dashboard summary metadata and chunk manifest.",
+      "type": "object",
+      "properties": {
+        "prodMsg": { "type": "string", "maxLength": 500 },
+        "fabMsg": { "type": "string", "maxLength": 500 },
+        "noteFiles": { "type": "array" },
+        "savedRefsMeta": { "type": "object" },
+        "chunkCounts": { "type": "object" },
+        "isDemo": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 80 },
+        "updatedByMatricula": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["isDemo", "updatedAt", "updatedBy", "chunkCounts"]
+    },
+    "WorkspaceSection": {
+      "title": "WorkspaceSection",
+      "description": "Chunked report dataset (SKUs, fabrica, TOOS, Sell-In notes, metas, saved reference rows).",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "editorOnly": { "type": "boolean" },
+        "chunkIndex": { "type": "number" },
+        "data": { "type": "object" },
+        "items": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["kind", "editorOnly", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/system/bootstrap": {
+      "schema": { "$ref": "#/entities/SystemBootstrap" },
+      "description": "Tracks whether the initial administrator account has been claimed."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User profiles keyed by Firebase Auth UID with matricula, name, role, and active flag."
+    },
+    "/workspace/summary": {
+      "schema": { "$ref": "#/entities/WorkspaceSummary" },
+      "description": "Shared workspace summary metadata, reference report counts, and chunk manifest."
+    },
+    "/workspace_sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSection" },
+      "description": "Chunked datasets for Estoque, Fabrica, TOOS, Sell-In, Metas, and fixed reference reports."
+    }
+  }
+}

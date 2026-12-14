@@ -1,0 +1,144 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global catch-all deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function bootstrapPath() {
+      return /databases/$(database)/documents/system/bootstrap;
+    }
+
+    function myProfile() {
+      return get(userDocPath(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isSignedIn() && exists(userDocPath(request.auth.uid)) && myProfile().active == true;
+    }
+
+    function isAdmin() {
+      return isActiveUser() && myProfile().role == 'admin';
+    }
+
+    function isEditor() {
+      return isActiveUser() && (myProfile().role == 'editor' || myProfile().role == 'admin');
+    }
+
+    function isValidUserPayload(data) {
+      return data.keys().hasAll(['uid', 'name', 'matricula', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'matricula', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.matricula is string && data.matricula.size() >= 2 && data.matricula.size() <= 32
+        && data.matricula.matches('^[A-Z0-9._-]+$')
+        && data.role in ['viewer', 'editor', 'admin']
+        && data.active is bool;
+    }
+
+    function isValidSummaryPayload(data) {
+      return data.keys().hasAll(['isDemo', 'updatedAt', 'updatedBy', 'chunkCounts'])
+        && data.keys().hasOnly([
+          'prodMsg', 'fabMsg', 'noteFiles', 'savedRefsMeta',
+          'chunkCounts', 'isDemo', 'updatedAt', 'updatedBy', 'updatedByMatricula'
+        ])
+        && data.isDemo is bool
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && data.updatedBy is string && data.updatedBy.size() <= 80
+        && data.chunkCounts is map;
+    }
+
+    function isValidSectionPayload(data) {
+      return data.keys().hasAll(['kind', 'editorOnly', 'updatedAt'])
+        && data.keys().hasOnly(['kind', 'editorOnly', 'chunkIndex', 'data', 'items', 'updatedAt'])
+        && data.kind is string && data.kind.size() >= 1 && data.kind.size() <= 64
+        && data.editorOnly is bool
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    // One-time bootstrap sentinel (publicly readable 'initialized' check without exposing user PII)
+    match /system/bootstrap {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && !exists(bootstrapPath())
+        && incoming().keys().hasAll(['initialized', 'adminUid', 'createdAt'])
+        && incoming().keys().hasOnly(['initialized', 'adminUid', 'createdAt'])
+        && incoming().initialized == true
+        && incoming().adminUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // User profiles keyed by Firebase Auth UID
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserPayload(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          // First-run initial administrator claim (atomic with /system/bootstrap)
+          (
+            request.auth.uid == userId
+            && incoming().role == 'admin'
+            && incoming().active == true
+            && !exists(bootstrapPath())
+            && existsAfter(bootstrapPath())
+            && getAfter(bootstrapPath()).data.adminUid == request.auth.uid
+          )
+          // Or created by an active administrator
+          || isAdmin()
+        );
+      allow update: if isAdmin()
+        && isValidId(userId)
+        && isValidUserPayload(incoming())
+        && incoming().uid == existing().uid
+        && incoming().matricula == existing().matricula
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(userId) && request.auth.uid != userId;
+    }
+
+    // Shared workspace summary metadata
+    match /workspace/{docId} {
+      allow get: if isActiveUser() && docId == 'summary';
+      allow list: if false;
+      allow create, update: if isEditor() && docId == 'summary' && isValidSummaryPayload(incoming());
+      allow delete: if isEditor() && docId == 'summary';
+    }
+
+    // Chunked workspace datasets (raw reference workbooks restricted to editor/admin)
+    match /workspace_sections/{sectionId} {
+      allow get: if isActiveUser() && isValidId(sectionId) && (isEditor() || existing().editorOnly == false);
+      allow list: if isActiveUser() && (isEditor() || existing().editorOnly == false);
+      allow create, update: if isEditor() && isValidId(sectionId) && isValidSectionPayload(incoming());
+      allow delete: if isEditor() && isValidId(sectionId);
+    }
+  }
+}
