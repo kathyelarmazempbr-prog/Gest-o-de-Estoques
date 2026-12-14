@@ -30,7 +30,7 @@ jobs:
         run: npm install
 
       - name: Build
-        run: npm run build -- --bypass-lock
+        run: npm run build
 
       - name: Setup Pages
         uses: actions/configure-pages@v4
