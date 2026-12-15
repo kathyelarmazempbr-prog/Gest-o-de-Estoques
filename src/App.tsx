@@ -268,6 +268,7 @@ export default function App() {
     cad0111: SavedReferenceReport | null;
   }>({ lista: null, cad0111: null });
   const [isDemo, setIsDemo] = useState(false);
+  const isDemoRef = useRef(false);
 
   const lastDailyStockRef = useRef<{
     estoque: Record<string, unknown>[];
@@ -305,7 +306,9 @@ export default function App() {
           f: { ...emptyRestrictions(), ...(m.f || {}) },
         }))
       );
-      setIsDemo(Boolean(snap.isDemo));
+      const demoFlag = Boolean(snap.isDemo);
+      isDemoRef.current = demoFlag;
+      setIsDemo(demoFlag);
       setHasRemoteUpdate(false);
       setWorkspaceMeta({
         versionId: snap.versionId || '',
@@ -624,8 +627,8 @@ export default function App() {
   };
 
   // Handlers: Process Stock (+ TOOS automatically)
-  const handleProcessStock = async () => {
-    if (!canEdit) return;
+  const handleProcessStock = async (): Promise<boolean> => {
+    if (!canEdit) return false;
     try {
       setStockStatus({ text: 'Lendo arquivos e consolidando SKUs...', type: 'idle' });
       const {
@@ -735,11 +738,10 @@ export default function App() {
         nextProdMsg = res.prodMsg;
       }
 
-      const nextNotes = isDemo ? [] : notes;
-      const nextNoteFiles = isDemo ? [] : noteFiles;
+      const wasDemo = isDemoRef.current;
 
       setStockStatus({
-        text: 'Gravando dados centralizados no Firebase Firestore (validade de 24h)...',
+        text: 'Gravando dados centralizados no Firebase Firestore...',
         type: 'idle',
       });
 
@@ -749,18 +751,17 @@ export default function App() {
         prodMap: nextProdMap,
         prodMsg: nextProdMsg,
         toosBaseRows: computedToos,
-        notes: nextNotes,
-        noteFiles: nextNoteFiles,
+        ...(wasDemo ? { notes: [], noteFiles: [] } : {}),
         hecto: nextHecto,
         lista: nextLista,
-        savedRefs,
         isDemo: false,
       });
 
-      if (isDemo) {
+      if (wasDemo) {
         setNotes([]);
         setNoteFiles([]);
       }
+      isDemoRef.current = false;
       setIsDemo(false);
       setHecto(nextHecto);
       setLista(nextLista);
@@ -771,22 +772,24 @@ export default function App() {
       setToosBaseRows(computedToos);
 
       setStockStatus({
-        text: `Atualizado no Firebase: ${processedSkus.length} SKUs ativos · ${computedToos.length} itens TOOS (válido por 24h).`,
+        text: `Atualizado no Firebase: ${processedSkus.length} SKUs ativos · ${computedToos.length} itens TOOS.`,
         type: 'ok',
       });
       showToast(
         `Estoque (${processedSkus.length} SKUs) e TOOS (${computedToos.length} itens) gravados no Firebase para todos os usuários.`
       );
+      return true;
     } catch (e) {
       const msg = formatFirebaseErrorForUi(e, e instanceof Error ? e.message : String(e));
       setStockStatus({ text: `Erro: ${msg}`, type: 'err' });
       showToast(`Falha na gravação do Firestore: ${msg}`);
+      return false;
     }
   };
 
   // Handlers: Process TOOS Standalone (when only 02.05.02 + Saida + saved refs are ready)
-  const handleProcessToosOnly = async () => {
-    if (!canEdit) return;
+  const handleProcessToosOnly = async (): Promise<boolean> => {
+    if (!canEdit) return false;
     try {
       setStockStatus({ text: 'Calculando Ressuprimento TOOS...', type: 'idle' });
       const { fileEstoque, fileSaida, fileDemanda } = files;
@@ -824,11 +827,7 @@ export default function App() {
         demanda: demandaRows,
       };
 
-      const nextSkus = isDemo ? [] : skus;
-      const nextFab = isDemo ? EMPTY_FABRICA : fabrica;
-      const nextProd = isDemo ? {} : prodMap;
-      const nextNotes = isDemo ? [] : notes;
-      const nextNoteFiles = isDemo ? [] : noteFiles;
+      const wasDemo = isDemoRef.current;
 
       setStockStatus({
         text: 'Salvando Ressuprimento TOOS no Firebase Firestore...',
@@ -836,23 +835,27 @@ export default function App() {
       });
 
       await syncToServer({
-        skus: nextSkus,
-        fabrica: nextFab,
-        prodMap: nextProd,
+        ...(wasDemo
+          ? {
+              skus: [],
+              fabrica: EMPTY_FABRICA,
+              prodMap: {},
+              notes: [],
+              noteFiles: [],
+            }
+          : {}),
         toosBaseRows: computedToos,
-        notes: nextNotes,
-        noteFiles: nextNoteFiles,
-        savedRefs,
         isDemo: false,
       });
 
-      if (isDemo) {
+      if (wasDemo) {
         setSkus([]);
         setFabrica(EMPTY_FABRICA);
         setProdMap({});
         setNotes([]);
         setNoteFiles([]);
       }
+      isDemoRef.current = false;
       setIsDemo(false);
       setToosBaseRows(computedToos);
 
@@ -861,32 +864,35 @@ export default function App() {
         type: 'ok',
       });
       showToast(`Ressuprimento TOOS gravado no Firebase: ${computedToos.length} produtos.`);
+      return true;
     } catch (e) {
       const msg = formatFirebaseErrorForUi(e, e instanceof Error ? e.message : String(e));
       setStockStatus({ text: `Erro: ${msg}`, type: 'err' });
       showToast(`Falha na gravação do TOOS no Firestore: ${msg}`);
+      return false;
     }
   };
 
   // Handlers: Process Sell-In
-  const handleProcessSellIn = async () => {
-    if (!canEdit) return;
+  const handleProcessSellIn = async (): Promise<boolean> => {
+    if (!canEdit) return false;
     let okCount = 0;
     let errCount = 0;
     let lastErr = '';
+    const wasDemo = isDemoRef.current;
 
     const baseHecto = savedRefs.cad0111?.rows.length
       ? parseHectoRows(savedRefs.cad0111.rows)
-      : isDemo
+      : wasDemo
       ? {}
       : hecto;
     const baseLista = savedRefs.lista?.rows.length
       ? parseListaRows(savedRefs.lista.rows)
-      : isDemo
+      : wasDemo
       ? {}
       : lista;
 
-    const existingNotesCount = isDemo ? 0 : notes.length;
+    const existingNotesCount = wasDemo ? 0 : notes.length;
     const newNotes: NoteRecord[] = [];
     const newFilesMeta: NoteFileMeta[] = [];
 
@@ -917,31 +923,34 @@ export default function App() {
       }
     }
 
-    const finalNotes = isDemo ? newNotes : [...notes, ...newNotes];
-    const finalNoteFiles = isDemo ? newFilesMeta : [...noteFiles, ...newFilesMeta];
+    const finalNotes = wasDemo ? newNotes : [...notes, ...newNotes];
+    const finalNoteFiles = wasDemo ? newFilesMeta : [...noteFiles, ...newFilesMeta];
 
     if (newNotes.length) {
       setSellInStatus({
-        text: 'Gravando linhas Sell-In no Firebase Firestore (validade de 24h)...',
+        text: 'Gravando linhas Sell-In no Firebase Firestore...',
         type: 'idle',
       });
 
       try {
         await syncToServer({
-          skus: isDemo ? [] : skus,
-          fabrica: isDemo ? EMPTY_FABRICA : fabrica,
-          prodMap: isDemo ? {} : prodMap,
-          prodMsg: isDemo ? '' : prodMsg,
-          toosBaseRows: isDemo ? [] : toosBaseRows,
+          ...(wasDemo
+            ? {
+                skus: [],
+                fabrica: EMPTY_FABRICA,
+                prodMap: {},
+                prodMsg: '',
+                toosBaseRows: [],
+              }
+            : {}),
           notes: finalNotes,
           noteFiles: finalNoteFiles,
           hecto: baseHecto,
           lista: baseLista,
-          savedRefs,
           isDemo: false,
         });
 
-        if (isDemo) {
+        if (wasDemo) {
           setSkus([]);
           setFabrica(EMPTY_FABRICA);
           setProdMap({});
@@ -954,12 +963,13 @@ export default function App() {
         setLista(baseLista);
         setNotes(finalNotes);
         setNoteFiles(finalNoteFiles);
+        isDemoRef.current = false;
         setIsDemo(false);
       } catch (err) {
         const msg = formatFirebaseErrorForUi(err, 'Falha ao salvar notas Sell-In no Firestore.');
         setSellInStatus({ text: `Erro: ${msg}`, type: 'err' });
         showToast(msg);
-        return;
+        return false;
       }
     }
     setFiles((prev) => ({
@@ -972,12 +982,14 @@ export default function App() {
         text: `${okCount} ok, ${errCount} erro(s): ${lastErr}`,
         type: 'err',
       });
+      return false;
     } else {
       setSellInStatus({
         text: `Processado: ${okCount} arquivo(s) · ${existingNotesCount + newNotes.length} linhas de notas.`,
         type: 'ok',
       });
       showToast(`Sell-In publicado com ${existingNotesCount + newNotes.length} linhas.`);
+      return true;
     }
   };
 
@@ -989,6 +1001,7 @@ export default function App() {
     const nextNoteFiles = [{ name: 'Demo 03.02.37 (4 meses)', count: demo.notes.length }];
     lastDailyStockRef.current = null;
     lastToosInputsRef.current = null;
+    isDemoRef.current = true;
     setIsDemo(true);
     setSkus(demo.skus);
     setFabrica(demo.fabrica);

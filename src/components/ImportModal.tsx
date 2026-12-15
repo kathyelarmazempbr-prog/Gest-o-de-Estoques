@@ -37,9 +37,9 @@ interface ImportModalProps {
   };
   onPickReferenceFile: (kind: SavedReferenceKind, file: File) => Promise<void>;
   onRemoveReference: (kind: SavedReferenceKind) => Promise<void>;
-  onProcessStock: () => Promise<void>;
-  onProcessToosOnly: () => Promise<void>;
-  onProcessSellIn: () => Promise<void>;
+  onProcessStock: () => Promise<boolean>;
+  onProcessToosOnly: () => Promise<boolean>;
+  onProcessSellIn: () => Promise<boolean>;
   onLoadDemo: () => void;
   onClearAll: () => void;
   stockStatus: { text: string; type: 'idle' | 'ok' | 'err' };
@@ -307,10 +307,18 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     setAllError(null);
     try {
       if (canProcessStock) {
-        await onProcessStock();
+        const okStock = await onProcessStock();
+        if (okStock === false) {
+          setAllError('Verifique o erro no Módulo 1 antes de concluir.');
+          return;
+        }
       }
       if (sellInPendingCount > 0) {
-        await onProcessSellIn();
+        const okSellIn = await onProcessSellIn();
+        if (okSellIn === false) {
+          setAllError('Verifique o erro no Módulo 2 antes de concluir.');
+          return;
+        }
       }
       onClose();
     } catch (err) {

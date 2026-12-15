@@ -13,8 +13,10 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
+  CddStockCell,
   FabricaItem,
   FabricaProcessed,
+  FabricaSkuInfo,
   HectoEntry,
   ListaEntry,
   NoteFileMeta,
@@ -30,21 +32,33 @@ import {
   UserRole,
   WorkspaceSnapshot,
 } from '../types/dashboard';
-import { chunkArray, sanitizeForFirestore } from '../utils/matriculaAuth';
+import {
+  chunkJsonArrayByBytes,
+  sanitizeForFirestore,
+  utf8ByteLength,
+} from '../utils/matriculaAuth';
 
 const SUMMARY_DOC_PATH = 'workspace/summary';
 const SECTIONS_COL = 'workspace_sections';
 
-const SKUS_CHUNK_SIZE = 250;
-const FAB_ROWS_CHUNK_SIZE = 200;
-const TOOS_CHUNK_SIZE = 350;
-const NOTES_CHUNK_SIZE = 50;
-const REF_ROWS_CHUNK_SIZE = 80;
-const MAX_BATCH_OPS = 25;
+const SKUS_CHUNK_SIZE = 600;
+const FAB_ROWS_CHUNK_SIZE = 600;
+const FAB_MAP_CHUNK_SIZE = 800;
+const PROD_MAP_CHUNK_SIZE = 600;
+const TOOS_CHUNK_SIZE = 700;
+const NOTES_CHUNK_SIZE = 600;
+const REF_ROWS_CHUNK_SIZE = 800;
+const HECTO_LISTA_CHUNK_SIZE = 600;
+const MAX_CHUNK_BYTES = 420_000;
+const MAX_BATCH_OPS = 15;
+const MAX_BATCH_BYTES = 4_000_000;
 
 interface ChunkCounts {
   skus: number;
   fabRows: number;
+  fabMapC: number;
+  fabSkuInfo: number;
+  prodMap: number;
   toosBase: number;
   notes: number;
   refLista: number;
@@ -81,6 +95,9 @@ export interface SummaryDocData {
 const EMPTY_COUNTS: ChunkCounts = {
   skus: 0,
   fabRows: 0,
+  fabMapC: 0,
+  fabSkuInfo: 0,
+  prodMap: 0,
   toosBase: 0,
   notes: 0,
   refLista: 0,
@@ -144,12 +161,26 @@ interface PendingOp {
   type: 'set' | 'delete';
   ref: DocumentReference;
   data?: Record<string, unknown>;
+  approxBytes?: number;
 }
 
 async function commitBatchedOps(ops: PendingOp[]): Promise<void> {
   if (!ops.length) return;
-  for (let i = 0; i < ops.length; i += MAX_BATCH_OPS) {
-    const slice = ops.slice(i, i + MAX_BATCH_OPS);
+  let i = 0;
+  while (i < ops.length) {
+    const slice: PendingOp[] = [];
+    let sliceBytes = 0;
+    while (i < ops.length && slice.length < MAX_BATCH_OPS) {
+      const next = ops[i];
+      const nextBytes = next.approxBytes ?? 512;
+      if (slice.length > 0 && sliceBytes + nextBytes > MAX_BATCH_BYTES) {
+        break;
+      }
+      slice.push(next);
+      sliceBytes += nextBytes;
+      i++;
+    }
+
     const batch = writeBatch(db);
     for (const op of slice) {
       if (op.type === 'set' && op.data) {
@@ -167,18 +198,38 @@ async function commitBatchedOps(ops: PendingOp[]): Promise<void> {
   }
 }
 
+function makePayloadJsonDoc(
+  kind: string,
+  editorOnly: boolean,
+  payload: unknown,
+  updatedAt: string,
+  chunkIndex?: number
+): { data: Record<string, unknown>; approxBytes: number } {
+  const payloadJson = JSON.stringify(sanitizeForFirestore(payload));
+  const data: Record<string, unknown> = {
+    kind,
+    editorOnly,
+    payloadJson,
+    updatedAt,
+  };
+  if (chunkIndex !== undefined) {
+    data.chunkIndex = chunkIndex;
+  }
+  return { data, approxBytes: utf8ByteLength(payloadJson) + 256 };
+}
+
 function appendChunkedWriteOps<T>(
   ops: PendingOp[],
   prefix: string,
   kind: string,
   items: T[],
-  chunkSize: number,
+  maxItemsPerChunk: number,
   prevChunkCount: number,
   editorOnly: boolean,
   updatedAt: string
 ): number {
-  const chunks = chunkArray(items, chunkSize);
-  chunks.forEach((chunk, idx) => {
+  const chunks = chunkJsonArrayByBytes(items, maxItemsPerChunk, MAX_CHUNK_BYTES);
+  chunks.forEach((payloadJson, idx) => {
     ops.push({
       type: 'set',
       ref: doc(db, SECTIONS_COL, `${prefix}_${idx}`),
@@ -186,15 +237,17 @@ function appendChunkedWriteOps<T>(
         kind,
         editorOnly,
         chunkIndex: idx,
-        items: sanitizeForFirestore(chunk),
+        payloadJson,
         updatedAt,
       },
+      approxBytes: utf8ByteLength(payloadJson) + 256,
     });
   });
   for (let idx = chunks.length; idx < prevChunkCount; idx++) {
     ops.push({
       type: 'delete',
       ref: doc(db, SECTIONS_COL, `${prefix}_${idx}`),
+      approxBytes: 128,
     });
   }
   return chunks.length;
@@ -243,45 +296,102 @@ export async function fetchWorkspaceFromFirestore(_role?: UserRole): Promise<Wor
     const out: T[] = [];
     for (let i = 0; i < count; i++) {
       const d = docsMap.get(`${prefix}_${i}`);
-      if (d && Array.isArray(d.items)) {
+      if (!d) continue;
+      if (typeof d.payloadJson === 'string') {
+        try {
+          const parsed = JSON.parse(d.payloadJson);
+          if (Array.isArray(parsed)) {
+            out.push(...(parsed as T[]));
+          }
+        } catch (err) {
+          console.error(`Falha ao interpretar chunk ${prefix}_${i}:`, err);
+        }
+      } else if (Array.isArray(d.items)) {
         out.push(...(d.items as T[]));
       }
     }
     return out;
   };
 
+  const readObjectPayload = <T>(docData: Record<string, unknown> | undefined): T | undefined => {
+    if (!docData) return undefined;
+    if (typeof docData.payloadJson === 'string') {
+      try {
+        return JSON.parse(docData.payloadJson) as T;
+      } catch {
+        return undefined;
+      }
+    }
+    return docData.data as T | undefined;
+  };
+
   const skus = readChunks<SkuItem>('skus', summary.chunkCounts.skus);
   const dadosFab = readChunks<FabricaItem>('fabrica_rows', summary.chunkCounts.fabRows);
-  const fabMetaDoc = docsMap.get('fabrica_meta')?.data as Partial<FabricaProcessed> | undefined;
+  const fabMetaDoc = readObjectPayload<Partial<FabricaProcessed>>(docsMap.get('fabrica_meta'));
+
+  let fabMapC: FabricaProcessed['fabMapC'] = {};
+  if ((summary.chunkCounts.fabMapC ?? 0) > 0) {
+    const entries = readChunks<[string, CddStockCell]>('fabrica_map_c', summary.chunkCounts.fabMapC);
+    fabMapC = Object.fromEntries(entries);
+  } else if (fabMetaDoc?.fabMapC) {
+    fabMapC = fabMetaDoc.fabMapC;
+  }
+
+  let fabSkuInfo: FabricaProcessed['fabSkuInfo'] = {};
+  if ((summary.chunkCounts.fabSkuInfo ?? 0) > 0) {
+    const entries = readChunks<[string, FabricaSkuInfo]>(
+      'fabrica_sku_info',
+      summary.chunkCounts.fabSkuInfo
+    );
+    fabSkuInfo = Object.fromEntries(entries);
+  } else if (fabMetaDoc?.fabSkuInfo) {
+    fabSkuInfo = fabMetaDoc.fabSkuInfo;
+  }
+
   const fabrica: FabricaProcessed = {
     dadosFab,
     fabOrigens: Array.isArray(fabMetaDoc?.fabOrigens) ? fabMetaDoc.fabOrigens : [],
-    fabMapC: (fabMetaDoc?.fabMapC as FabricaProcessed['fabMapC']) ?? {},
-    fabSkuInfo: (fabMetaDoc?.fabSkuInfo as FabricaProcessed['fabSkuInfo']) ?? {},
+    fabMapC,
+    fabSkuInfo,
     fabRowMap: rebuildFabRowMap(dadosFab),
     fabMsg: typeof fabMetaDoc?.fabMsg === 'string' ? fabMetaDoc.fabMsg : summary.fabMsg,
   };
 
-  const prodDoc = docsMap.get('prod_map')?.data as
-    | { prodMap?: Record<string, ProductionEntry[]> }
-    | undefined;
-  const prodMap = prodDoc?.prodMap ?? {};
+  let prodMap: Record<string, ProductionEntry[]> = {};
+  if ((summary.chunkCounts.prodMap ?? 0) > 0) {
+    const entries = readChunks<[string, ProductionEntry[]]>(
+      'prod_map_chunk',
+      summary.chunkCounts.prodMap
+    );
+    prodMap = Object.fromEntries(entries);
+  } else {
+    const prodDoc = readObjectPayload<{ prodMap?: Record<string, ProductionEntry[]> }>(
+      docsMap.get('prod_map')
+    );
+    prodMap = prodDoc?.prodMap ?? {};
+  }
 
   const toosBaseRows = readChunks<ToosBaseRow>('toos_base', summary.chunkCounts.toosBase);
-  const toosOvDoc = docsMap.get('toos_overrides')?.data as
-    | { overrides?: Record<number, string> }
-    | undefined;
+  const toosOvDoc = readObjectPayload<{ overrides?: Record<number, string> }>(
+    docsMap.get('toos_overrides')
+  );
   const toosDemOverrides = toosOvDoc?.overrides ?? {};
 
   const notes = readChunks<NoteRecord>('sellin_notes', summary.chunkCounts.notes);
-  const hectoRaw = readChunks<{ key: string } & HectoEntry>('sellin_hecto', summary.chunkCounts.hectoCount ?? 0);
+  const hectoRaw = readChunks<{ key: string } & HectoEntry>(
+    'sellin_hecto',
+    summary.chunkCounts.hectoCount ?? 0
+  );
   const hecto: Record<string, HectoEntry> = {};
   for (const item of hectoRaw) {
     const { key, ...rest } = item;
     hecto[key] = rest;
   }
 
-  const listaRaw = readChunks<{ key: string } & ListaEntry>('sellin_lista', summary.chunkCounts.listaCount ?? 0);
+  const listaRaw = readChunks<{ key: string } & ListaEntry>(
+    'sellin_lista',
+    summary.chunkCounts.listaCount ?? 0
+  );
   const lista: Record<string, ListaEntry> = {};
   for (const item of listaRaw) {
     const { key, ...rest } = item;
@@ -289,7 +399,17 @@ export async function fetchWorkspaceFromFirestore(_role?: UserRole): Promise<Wor
   }
 
   const metasDoc = docsMap.get('metas');
-  const metas = Array.isArray(metasDoc?.items) ? (metasDoc.items as SellInMeta[]) : [];
+  let metas: SellInMeta[] = [];
+  if (typeof metasDoc?.payloadJson === 'string') {
+    try {
+      const parsed = JSON.parse(metasDoc.payloadJson);
+      if (Array.isArray(parsed)) metas = parsed as SellInMeta[];
+    } catch {
+      metas = [];
+    }
+  } else if (Array.isArray(metasDoc?.items)) {
+    metas = metasDoc.items as SellInMeta[];
+  }
 
   let savedLista: SavedReferenceReport | null = null;
   let savedCad: SavedReferenceReport | null = null;
@@ -299,7 +419,7 @@ export async function fetchWorkspaceFromFirestore(_role?: UserRole): Promise<Wor
     prefix: string,
     count: number
   ): SavedReferenceReport | null => {
-    const meta = docsMap.get(metaKey)?.data as Partial<SavedRefSummary> | undefined;
+    const meta = readObjectPayload<Partial<SavedRefSummary>>(docsMap.get(metaKey));
     if (!meta || typeof meta.fileName !== 'string') return null;
     const rows = readChunks<Record<string, unknown>>(prefix, count);
     return {
@@ -383,21 +503,41 @@ export async function saveWorkspaceToFirestore(
   }
 
   if (patch.fabrica !== undefined) {
+    const fabMetaDoc = makePayloadJsonDoc(
+      'fabrica_meta',
+      false,
+      {
+        fabOrigens: patch.fabrica.fabOrigens,
+        fabMsg: patch.fabrica.fabMsg,
+      },
+      nowIso
+    );
     ops.push({
       type: 'set',
       ref: doc(db, SECTIONS_COL, 'fabrica_meta'),
-      data: {
-        kind: 'fabrica_meta',
-        editorOnly: false,
-        data: sanitizeForFirestore({
-          fabOrigens: patch.fabrica.fabOrigens,
-          fabMapC: patch.fabrica.fabMapC,
-          fabSkuInfo: patch.fabrica.fabSkuInfo,
-          fabMsg: patch.fabrica.fabMsg,
-        }),
-        updatedAt: nowIso,
-      },
+      data: fabMetaDoc.data,
+      approxBytes: fabMetaDoc.approxBytes,
     });
+    nextCounts.fabMapC = appendChunkedWriteOps(
+      ops,
+      'fabrica_map_c',
+      'fabrica_map_c',
+      Object.entries(patch.fabrica.fabMapC || {}),
+      FAB_MAP_CHUNK_SIZE,
+      prevCounts.fabMapC ?? 0,
+      false,
+      nowIso
+    );
+    nextCounts.fabSkuInfo = appendChunkedWriteOps(
+      ops,
+      'fabrica_sku_info',
+      'fabrica_sku_info',
+      Object.entries(patch.fabrica.fabSkuInfo || {}),
+      FAB_MAP_CHUNK_SIZE,
+      prevCounts.fabSkuInfo ?? 0,
+      false,
+      nowIso
+    );
     nextCounts.fabRows = appendChunkedWriteOps(
       ops,
       'fabrica_rows',
@@ -411,15 +551,20 @@ export async function saveWorkspaceToFirestore(
   }
 
   if (patch.prodMap !== undefined) {
+    nextCounts.prodMap = appendChunkedWriteOps(
+      ops,
+      'prod_map_chunk',
+      'prod_map_chunk',
+      Object.entries(patch.prodMap || {}),
+      PROD_MAP_CHUNK_SIZE,
+      prevCounts.prodMap ?? 0,
+      false,
+      nowIso
+    );
     ops.push({
-      type: 'set',
+      type: 'delete',
       ref: doc(db, SECTIONS_COL, 'prod_map'),
-      data: {
-        kind: 'prod_map',
-        editorOnly: false,
-        data: sanitizeForFirestore({ prodMap: patch.prodMap }),
-        updatedAt: nowIso,
-      },
+      approxBytes: 128,
     });
   }
 
@@ -437,15 +582,17 @@ export async function saveWorkspaceToFirestore(
   }
 
   if (patch.toosDemOverrides !== undefined) {
+    const ovDoc = makePayloadJsonDoc(
+      'toos_overrides',
+      false,
+      { overrides: patch.toosDemOverrides },
+      nowIso
+    );
     ops.push({
       type: 'set',
       ref: doc(db, SECTIONS_COL, 'toos_overrides'),
-      data: {
-        kind: 'toos_overrides',
-        editorOnly: false,
-        data: sanitizeForFirestore({ overrides: patch.toosDemOverrides }),
-        updatedAt: nowIso,
-      },
+      data: ovDoc.data,
+      approxBytes: ovDoc.approxBytes,
     });
   }
 
@@ -469,7 +616,7 @@ export async function saveWorkspaceToFirestore(
       'sellin_hecto',
       'sellin_hecto',
       hectoEntries,
-      150,
+      HECTO_LISTA_CHUNK_SIZE,
       prevCounts.hectoCount,
       false,
       nowIso
@@ -483,7 +630,7 @@ export async function saveWorkspaceToFirestore(
       'sellin_lista',
       'sellin_lista',
       listaEntries,
-      150,
+      HECTO_LISTA_CHUNK_SIZE,
       prevCounts.listaCount,
       false,
       nowIso
@@ -500,19 +647,17 @@ export async function saveWorkspaceToFirestore(
         editorOnly: false,
         updatedAt: nowIso,
       },
+      approxBytes: 256,
     });
   }
 
   if (patch.metas !== undefined) {
+    const metasDoc = makePayloadJsonDoc('metas', false, patch.metas, nowIso);
     ops.push({
       type: 'set',
       ref: doc(db, SECTIONS_COL, 'metas'),
-      data: {
-        kind: 'metas',
-        editorOnly: false,
-        items: sanitizeForFirestore(patch.metas),
-        updatedAt: nowIso,
-      },
+      data: metasDoc.data,
+      approxBytes: metasDoc.approxBytes,
     });
   }
 
@@ -531,15 +676,17 @@ export async function saveWorkspaceToFirestore(
     if (patch.savedRefs.lista !== undefined) {
       const refLista = patch.savedRefs.lista;
       if (refLista) {
+        const metaDoc = makePayloadJsonDoc(
+          'saved_ref_lista_meta',
+          false,
+          summarizeRef(refLista),
+          nowIso
+        );
         ops.push({
           type: 'set',
           ref: doc(db, SECTIONS_COL, 'saved_ref_lista_meta'),
-          data: {
-            kind: 'saved_ref_lista_meta',
-            editorOnly: false,
-            data: sanitizeForFirestore(summarizeRef(refLista)),
-            updatedAt: nowIso,
-          },
+          data: metaDoc.data,
+          approxBytes: metaDoc.approxBytes,
         });
         nextCounts.refLista = appendChunkedWriteOps(
           ops,
@@ -552,7 +699,11 @@ export async function saveWorkspaceToFirestore(
           nowIso
         );
       } else {
-        ops.push({ type: 'delete', ref: doc(db, SECTIONS_COL, 'saved_ref_lista_meta') });
+        ops.push({
+          type: 'delete',
+          ref: doc(db, SECTIONS_COL, 'saved_ref_lista_meta'),
+          approxBytes: 128,
+        });
         nextCounts.refLista = appendChunkedWriteOps(
           ops,
           'saved_ref_lista',
@@ -569,15 +720,17 @@ export async function saveWorkspaceToFirestore(
     if (patch.savedRefs.cad0111 !== undefined) {
       const refCad = patch.savedRefs.cad0111;
       if (refCad) {
+        const metaDoc = makePayloadJsonDoc(
+          'saved_ref_cad0111_meta',
+          false,
+          summarizeRef(refCad),
+          nowIso
+        );
         ops.push({
           type: 'set',
           ref: doc(db, SECTIONS_COL, 'saved_ref_cad0111_meta'),
-          data: {
-            kind: 'saved_ref_cad0111_meta',
-            editorOnly: false,
-            data: sanitizeForFirestore(summarizeRef(refCad)),
-            updatedAt: nowIso,
-          },
+          data: metaDoc.data,
+          approxBytes: metaDoc.approxBytes,
         });
         nextCounts.refCad0111 = appendChunkedWriteOps(
           ops,
@@ -590,7 +743,11 @@ export async function saveWorkspaceToFirestore(
           nowIso
         );
       } else {
-        ops.push({ type: 'delete', ref: doc(db, SECTIONS_COL, 'saved_ref_cad0111_meta') });
+        ops.push({
+          type: 'delete',
+          ref: doc(db, SECTIONS_COL, 'saved_ref_cad0111_meta'),
+          approxBytes: 128,
+        });
         nextCounts.refCad0111 = appendChunkedWriteOps(
           ops,
           'saved_ref_cad0111',

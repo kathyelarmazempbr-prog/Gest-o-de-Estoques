@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   chunkArray,
+  chunkJsonArrayByBytes,
   matriculaToAuthEmail,
   normalizeMatricula,
   sanitizeForFirestore,
+  utf8ByteLength,
   validateMatricula,
   validateUserName,
   validateUserPassword,
@@ -46,4 +48,24 @@ test('sanitizeForFirestore strips undefined and converts NaN/Infinity to null', 
 test('chunkArray splits large arrays safely into bounded Firestore chunks', () => {
   assert.deepEqual(chunkArray([], 3), []);
   assert.deepEqual(chunkArray([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+});
+
+test('chunkJsonArrayByBytes keeps each JSON string chunk within UTF-8 byte limits and roundtrips cleanly', () => {
+  assert.deepEqual(chunkJsonArrayByBytes([], 10, 200), []);
+  const rows = Array.from({ length: 12 }, (_, idx) => ({
+    key: `SKU_${idx}|FAB_${idx}`,
+    est: idx * 10,
+    bad: Number.NaN,
+    skip: undefined,
+  }));
+  const chunks = chunkJsonArrayByBytes(rows, 100, 140);
+  assert.ok(chunks.length >= 3);
+  for (const ch of chunks) {
+    assert.ok(utf8ByteLength(ch) <= 140);
+  }
+  const reassembled = chunks.flatMap((c) => JSON.parse(c) as typeof rows);
+  assert.equal(reassembled.length, 12);
+  assert.equal(reassembled[5].key, 'SKU_5|FAB_5');
+  assert.equal(reassembled[5].bad, null);
+  assert.equal('skip' in reassembled[5], false);
 });

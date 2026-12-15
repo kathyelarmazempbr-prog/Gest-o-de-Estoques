@@ -74,3 +74,54 @@ export function chunkArray<T>(items: T[], chunkSize: number): T[][] {
   }
   return chunks;
 }
+
+const utf8Encoder = new TextEncoder();
+
+export function utf8ByteLength(text: string): number {
+  return utf8Encoder.encode(text).length;
+}
+
+/**
+ * Serializes an array of items into JSON array string chunks bounded by both
+ * item count and UTF-8 byte length so each Firestore document stays well below
+ * the 1 MiB document size limit and triggers only 2 string index entries total.
+ */
+export function chunkJsonArrayByBytes<T>(
+  items: T[],
+  maxItemsPerChunk: number,
+  maxBytesPerChunk = 420_000
+): string[] {
+  if (maxItemsPerChunk <= 0) throw new Error('maxItemsPerChunk must be > 0');
+  if (maxBytesPerChunk <= 64) throw new Error('maxBytesPerChunk must be > 64');
+  if (!items.length) return [];
+
+  const chunks: string[] = [];
+  let currentSerialized: string[] = [];
+  let currentBytes = 2; // '[' + ']'
+
+  for (const rawItem of items) {
+    const serialized = JSON.stringify(sanitizeForFirestore(rawItem));
+    const itemBytes = utf8ByteLength(serialized);
+    const commaBytes = currentSerialized.length > 0 ? 1 : 0;
+
+    if (
+      currentSerialized.length > 0 &&
+      (currentSerialized.length >= maxItemsPerChunk ||
+        currentBytes + commaBytes + itemBytes > maxBytesPerChunk)
+    ) {
+      chunks.push(`[${currentSerialized.join(',')}]`);
+      currentSerialized = [];
+      currentBytes = 2;
+    }
+
+    currentSerialized.push(serialized);
+    currentBytes += (currentSerialized.length > 1 ? 1 : 0) + itemBytes;
+  }
+
+  if (currentSerialized.length > 0) {
+    chunks.push(`[${currentSerialized.join(',')}]`);
+  }
+
+  return chunks;
+}
+

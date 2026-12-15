@@ -61,6 +61,7 @@
         "chunkIndex": { "type": "number" },
         "data": { "type": "object" },
         "items": { "type": "array" },
+        "payloadJson": { "type": "string" },
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["kind", "editorOnly", "updatedAt"]
