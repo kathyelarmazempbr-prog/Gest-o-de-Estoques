@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Columns3, FileSpreadsheet } from 'lucide-react';
 import { SkuItem, StockFilters, StockStatus } from '../types/dashboard';
 import { fmt } from '../utils/formatters';
 import { buildStockCsv } from '../utils/stockProcessor';
 import { downloadCsv } from '../utils/excelIo';
+import { getPaginationSlice, MOBILE_PAGE_SIZE } from '../utils/pagination';
+import { MobilePaginationBar, MobileViewToggle } from './MobileTableControls';
 import { StockFilterBar } from './StockFilterBar';
 
 interface StockCentralViewProps {
@@ -134,6 +136,8 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
   const [sortKey, setSortKey] = useState<SortKey>('diasEst');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [showAllCols, setShowAllCols] = useState(false);
+  const [mobileView, setMobileView] = useState<'cards' | 'table'>('cards');
+  const [mobilePage, setMobilePage] = useState(1);
 
   const filtered = useMemo(() => {
     const q = filters.busca.trim().toLowerCase();
@@ -196,6 +200,15 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
     });
     return map;
   }, [filtered]);
+
+  useEffect(() => {
+    setMobilePage(1);
+  }, [filtered.length, filters]);
+
+  const mobilePageData = useMemo(
+    () => getPaginationSlice(filtered, mobilePage, MOBILE_PAGE_SIZE),
+    [filtered, mobilePage]
+  );
 
   if (!dados.length) {
     return (
@@ -282,7 +295,7 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Executive KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
         {[
           { label: 'SKUs críticos', val: fmt(kpis.criticos), color: '#FF8FA3' },
           { label: 'Cobertura (dias)', val: fmt(kpis.cobertura, 1), color: '#B9A5FF' },
@@ -291,11 +304,14 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
           { label: 'Estoque (PL)', val: fmt(kpis.estPl), color: '#D0C4FF' },
           { label: 'Estoque (CX)', val: fmt(kpis.estCx), color: '#65DDA5' },
         ].map((item) => (
-          <div key={item.label} className="glass-card kpi-card px-4 py-4">
-            <div className="text-[13px] font-bold tracking-[0.01em]" style={{ color: item.color }}>
+          <div key={item.label} className="glass-card kpi-card px-3 py-3 sm:px-4 sm:py-4">
+            <div
+              className="text-[12px] sm:text-[13px] font-bold tracking-[0.01em] leading-snug"
+              style={{ color: item.color }}
+            >
               {item.label}
             </div>
-            <div className="mt-2.5 text-[28px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
+            <div className="mt-1.5 sm:mt-2.5 text-[22px] sm:text-[28px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
               {item.val}
             </div>
           </div>
@@ -304,7 +320,7 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
 
       {/* Interactive Status Filter Cards */}
       <div className="space-y-2.5">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
           {STATUS_META.map((st) => {
             const count = statusCounts[st.key] ?? 0;
             const pct =
@@ -326,7 +342,7 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
                     status: st.key === '' ? [] : [st.key],
                   })
                 }
-                className={`text-left rounded-[18px] border px-4 py-3 transition-all backdrop-blur-md ${
+                className={`text-left rounded-[16px] sm:rounded-[18px] border px-3 py-2.5 sm:px-4 sm:py-3 transition-all backdrop-blur-md ${
                   isSelected
                     ? 'border-[#B9A5FF]/45 bg-gradient-to-br from-[#B9A5FF]/[0.20] to-[#7C6CF0]/[0.08] shadow-[0_0_24px_-8px_rgba(185,165,255,0.5)]'
                     : 'border-white/[0.08] bg-[#202127]/55 hover:border-[#B9A5FF]/30 hover:-translate-y-0.5'
@@ -338,10 +354,12 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
                   </span>
                   {pct && <span className="tabular-nums text-[#92939E]">{pct}</span>}
                 </div>
-                <div className="mt-1 text-xl font-bold tabular-nums text-[#F5F5F7]">
+                <div className="mt-1 text-lg sm:text-xl font-bold tabular-nums text-[#F5F5F7]">
                   {fmt(count)}
                 </div>
-                <div className="text-[11px] text-[#92939E] truncate">{st.rule}</div>
+                <div className="text-[11px] text-[#92939E] leading-snug line-clamp-2 sm:truncate">
+                  {st.rule}
+                </div>
               </button>
             );
           })}
@@ -383,7 +401,7 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
           <button
             type="button"
             onClick={() => setShowAllCols((v) => !v)}
-            className="bt"
+            className="bt w-full sm:w-auto justify-center"
           >
             <Columns3 className="w-3.5 h-3.5" />
             <span>{showAllCols ? 'Menos colunas' : 'Todas as colunas'}</span>
@@ -403,8 +421,148 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
             Nenhum item corresponde aos filtros atuais.
           </div>
         ) : (
-          <div className="overflow-x-auto max-h-[600px]">
-            <table className="glass-table">
+          <>
+            <MobileViewToggle mode={mobileView} onChange={setMobileView} />
+
+            {/* Mobile Card List (< 768px when Cartões selected) */}
+            <div className={mobileView === 'cards' ? 'md:hidden space-y-2.5' : 'hidden'}>
+              {mobilePageData.slice.map((x) => {
+                const esc = Math.max(x.max || 45, 1);
+                const fillPct = Math.min(100, (Math.max(0, x.diasEst) / esc) * 100);
+                const minPos = Math.min(98, (x.min / esc) * 100);
+                return (
+                  <article
+                    key={x.sku}
+                    className="rounded-[16px] border border-white/[0.08] bg-white/[0.025] p-3.5 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#92939E]">
+                          <span className="tabular-nums font-bold text-[#B9A5FF]">{x.sku}</span>
+                          <span>·</span>
+                          <span className="font-bold text-[#D0C4FF]">Curva {x.abc}</span>
+                          {x.marca && (
+                            <>
+                              <span>·</span>
+                              <span className="truncate">{x.marca}</span>
+                            </>
+                          )}
+                        </div>
+                        <h3 className="text-[13.5px] font-bold text-[#F5F5F7] leading-snug mt-0.5 break-words">
+                          {x.produto}
+                        </h3>
+                      </div>
+                      <span className={`${statusPillClass(x.status)} shrink-0`}>{x.status}</span>
+                    </div>
+
+                    {x.vendaMedia > 0 && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-[#92939E]">Cobertura (mín. {fmt(x.min)}d · máx. {fmt(x.max)}d)</span>
+                          <strong className="tabular-nums text-[#F5F5F7]">
+                            {fmt(Math.max(0, x.diasEst), 0)} dias
+                          </strong>
+                        </div>
+                        <div className="relative w-full h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${fillPct.toFixed(0)}%`,
+                              backgroundColor: statusHexColor(x.status),
+                            }}
+                          />
+                          <span
+                            className="absolute top-0 bottom-0 w-0.5 bg-[#F5F5F7]"
+                            style={{ left: `${minPos}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06] text-xs">
+                      <div>
+                        <span className="block text-[10.5px] text-[#92939E]">Puxar (PL)</span>
+                        <strong className="tabular-nums text-[#22D3EE]">
+                          {x.sugestaoPuxada > 0 ? fmt(x.sugestaoPuxada) : '—'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[10.5px] text-[#92939E]">Saldo (cx)</span>
+                        <strong
+                          className={`tabular-nums ${
+                            x.saldoFinal < 0 ? 'text-[#FF8FA3]' : 'text-[#F5F5F7]'
+                          }`}
+                        >
+                          {fmt(x.saldoFinal)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[10.5px] text-[#92939E]">Venda/dia</span>
+                        <strong className="tabular-nums text-[#F5F5F7]/90">
+                          {fmt(x.vendaMedia)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[10.5px] text-[#92939E]">Disp. (cx)</span>
+                        <strong className="tabular-nums text-[#F5F5F7]/90">
+                          {fmt(x.disponivel)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[10.5px] text-[#92939E]">Trânsito</span>
+                        <strong className="tabular-nums text-[#F5F5F7]/90">{fmt(x.trans)}</strong>
+                      </div>
+                      <div>
+                        <span className="block text-[10.5px] text-[#92939E]">Saída dia</span>
+                        <strong className="tabular-nums text-[#F5F5F7]/90">
+                          {fmt(x.saidaDia)}
+                        </strong>
+                      </div>
+                      {showAllCols && (
+                        <>
+                          <div>
+                            <span className="block text-[10.5px] text-[#92939E]">Entrega</span>
+                            <strong className="tabular-nums text-[#92939E]">
+                              {fmt(x.entregaDia)}
+                            </strong>
+                          </div>
+                          <div>
+                            <span className="block text-[10.5px] text-[#92939E]">Paletes</span>
+                            <strong className="tabular-nums text-[#92939E]">
+                              {fmt(x.paletes, 1)}
+                            </strong>
+                          </div>
+                          <div>
+                            <span className="block text-[10.5px] text-[#92939E]">HL</span>
+                            <strong className="tabular-nums text-[#92939E]">
+                              {fmt(x.hecto, 1)}
+                            </strong>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+
+              <MobilePaginationBar
+                page={mobilePageData.page}
+                totalPages={mobilePageData.totalPages}
+                totalItems={mobilePageData.totalItems}
+                startIndex={mobilePageData.startIndex}
+                endIndex={mobilePageData.endIndex}
+                onPageChange={setMobilePage}
+              />
+            </div>
+
+            <div
+              className={
+                mobileView === 'cards'
+                  ? 'hidden md:block overflow-x-auto max-h-[600px]'
+                  : 'overflow-x-auto max-h-[600px]'
+              }
+            >
+              <table className="glass-table">
               <thead>
                 <tr>
                   {renderSortHeader('sku', 'Cód.', 'left')}
@@ -529,6 +687,7 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

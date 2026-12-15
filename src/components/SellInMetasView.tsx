@@ -272,43 +272,49 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
   return (
     <div className="space-y-5">
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-[18px]">
-        <div className="glass-card kpi-card">
-          <div className="text-[14px] font-bold text-[#B9A5FF]">Atingimento geral</div>
-          <div className="mt-3.5 mb-1 text-[34px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-[18px]">
+        <div className="glass-card kpi-card px-3 py-3 sm:px-5 sm:py-5">
+          <div className="text-[12.5px] sm:text-[14px] font-bold text-[#B9A5FF]">
+            Atingimento geral
+          </div>
+          <div className="mt-2 sm:mt-3.5 mb-1 text-[22px] sm:text-[28px] lg:text-[34px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
             {fmt(totals.pctGeral, 1)}%
           </div>
-          <div className="text-xs text-[#92939E]">
+          <div className="text-[11px] sm:text-xs text-[#92939E] break-words">
             {fmt(totals.tR)} de {fmt(totals.tT)} HL
           </div>
         </div>
 
-        <div className="glass-card kpi-card">
-          <div className="text-[14px] font-bold text-[#22D3EE]">Meta total</div>
-          <div className="mt-3.5 mb-1 text-[34px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
-            {fmt(totals.tT)} <span className="text-sm font-normal text-[#92939E]">HL</span>
+        <div className="glass-card kpi-card px-3 py-3 sm:px-5 sm:py-5">
+          <div className="text-[12.5px] sm:text-[14px] font-bold text-[#22D3EE]">Meta total</div>
+          <div className="mt-2 sm:mt-3.5 mb-1 text-[22px] sm:text-[28px] lg:text-[34px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
+            {fmt(totals.tT)} <span className="text-xs sm:text-sm font-normal text-[#92939E]">HL</span>
           </div>
-          <div className="text-xs text-[#92939E]">
+          <div className="text-[11px] sm:text-xs text-[#92939E]">
             {metasComputed.length} meta{metasComputed.length === 1 ? '' : 's'} cadastrada
             {metasComputed.length === 1 ? '' : 's'}
           </div>
         </div>
 
-        <div className="glass-card kpi-card">
-          <div className="text-[14px] font-bold text-[#FBBF24]">Falta atingir</div>
-          <div className="mt-3.5 mb-1 text-[34px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
-            {fmt(totals.faltam)} <span className="text-sm font-normal text-[#92939E]">HL</span>
+        <div className="glass-card kpi-card px-3 py-3 sm:px-5 sm:py-5">
+          <div className="text-[12.5px] sm:text-[14px] font-bold text-[#FBBF24]">Falta atingir</div>
+          <div className="mt-2 sm:mt-3.5 mb-1 text-[22px] sm:text-[28px] lg:text-[34px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
+            {fmt(totals.faltam)} <span className="text-xs sm:text-sm font-normal text-[#92939E]">HL</span>
           </div>
-          <div className="text-xs text-[#92939E]">Soma do que falta em cada meta</div>
+          <div className="text-[11px] sm:text-xs text-[#92939E]">Soma do que falta em cada meta</div>
         </div>
 
-        <div className="glass-card kpi-card">
-          <div className="text-[14px] font-bold text-[#65DDA5]">Metas atingidas</div>
-          <div className="mt-3.5 mb-1 text-[34px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
-            {totals.nOk}{' '}
-            <span className="text-sm font-normal text-[#92939E]">de {metasComputed.length}</span>
+        <div className="glass-card kpi-card px-3 py-3 sm:px-5 sm:py-5">
+          <div className="text-[12.5px] sm:text-[14px] font-bold text-[#65DDA5]">
+            Metas atingidas
           </div>
-          <div className="text-xs text-[#92939E]">
+          <div className="mt-2 sm:mt-3.5 mb-1 text-[22px] sm:text-[28px] lg:text-[34px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
+            {totals.nOk}{' '}
+            <span className="text-xs sm:text-sm font-normal text-[#92939E]">
+              de {metasComputed.length}
+            </span>
+          </div>
+          <div className="text-[11px] sm:text-xs text-[#92939E]">
             {metasComputed.length - totals.nOk} em andamento
           </div>
         </div>
@@ -324,7 +330,11 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
             </p>
           </div>
           {canEdit && (
-            <button type="button" onClick={openNewModal} className="bt bt-pri h-9 px-4">
+            <button
+              type="button"
+              onClick={openNewModal}
+              className="bt bt-pri w-full sm:w-auto justify-center h-10 sm:h-9 px-4"
+            >
               <Plus className="w-4 h-4" />
               <span>Cadastrar meta</span>
             </button>
@@ -332,8 +342,8 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
         </div>
 
         {/* Toolbar */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-xs">
             <Search className="w-3.5 h-3.5 text-[#92939E] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -341,12 +351,12 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar meta"
               aria-label="Buscar meta"
-              className="w-full h-9 pl-9 pr-3.5 text-xs rounded-full border border-white/[0.08] bg-white/[0.04] text-[#F5F5F7] placeholder:text-[#92939E] focus:outline-none focus:border-[#B9A5FF]/50 focus:bg-[#B9A5FF]/[0.06]"
+              className="w-full h-10 sm:h-9 pl-9 pr-3.5 text-xs rounded-full border border-white/[0.08] bg-white/[0.04] text-[#F5F5F7] placeholder:text-[#92939E] focus:outline-none focus:border-[#B9A5FF]/50 focus:bg-[#B9A5FF]/[0.06]"
             />
           </div>
 
           <div
-            className="inline-flex rounded-full border border-white/[0.08] p-0.5 bg-white/[0.03]"
+            className="flex sm:inline-flex w-full sm:w-auto rounded-full border border-white/[0.08] p-0.5 bg-white/[0.03]"
             role="group"
             aria-label="Filtrar por situação"
           >
@@ -359,7 +369,7 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
                 key={val}
                 type="button"
                 onClick={() => setStatusFilter(val as FilterStatus)}
-                className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
+                className={`flex-1 sm:flex-initial justify-center min-h-[38px] sm:min-h-0 px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
                   statusFilter === val
                     ? 'bg-[#B9A5FF]/20 text-[#D0C4FF] border border-[#B9A5FF]/35'
                     : 'text-[#92939E] hover:text-[#F5F5F7] border border-transparent'
@@ -374,7 +384,7 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortOption)}
             aria-label="Ordenar metas"
-            className="h-9 px-3.5 text-xs rounded-full border border-white/[0.08] bg-[#202127] text-[#F5F5F7] focus:outline-none focus:border-[#B9A5FF]/50"
+            className="w-full sm:w-auto h-10 sm:h-9 px-3.5 text-xs rounded-full border border-white/[0.08] bg-[#202127] text-[#F5F5F7] focus:outline-none focus:border-[#B9A5FF]/50"
           >
             <option value="pct-">Maior progresso</option>
             <option value="pct">Menor progresso</option>
@@ -385,8 +395,12 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
             <option value="ord">Ordem de cadastro</option>
           </select>
 
-          <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={handleExportJson} className="bt h-9">
+          <div className="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="bt flex-1 sm:flex-initial justify-center h-10 sm:h-9"
+            >
               <Download className="w-3.5 h-3.5" />
               <span>Exportar JSON</span>
             </button>
@@ -395,7 +409,7 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="bt h-9"
+                  className="bt flex-1 sm:flex-initial justify-center h-10 sm:h-9"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>Importar JSON</span>
@@ -456,7 +470,7 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
               return (
                 <article
                   key={m.id}
-                  className="rounded-[20px] border border-white/[0.08] bg-white/[0.03] hover:border-[#B9A5FF]/35 p-4 flex flex-col gap-3.5 transition-colors"
+                  className="rounded-[20px] border border-white/[0.08] bg-white/[0.03] hover:border-[#B9A5FF]/35 p-3.5 sm:p-4 flex flex-col gap-3.5 transition-colors"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -648,11 +662,11 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
                   )}
 
                   {/* Actions */}
-                  <div className="flex items-center gap-1 pt-2 border-t border-white/[0.08] text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-1 pt-2 border-t border-white/[0.08] text-xs">
                     <button
                       type="button"
                       onClick={() => toggleExpand(m.id)}
-                      className="px-2.5 py-1.5 rounded-full font-medium text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.06]"
+                      className="min-h-[38px] sm:min-h-0 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-full font-medium text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.06]"
                     >
                       {open ? 'Recolher' : 'Detalhar'}
                     </button>
@@ -662,7 +676,7 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
                           type="button"
                           onClick={() => openEditModal(m)}
                           aria-label={`Editar meta ${m.name}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full font-medium text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.06]"
+                          className="min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-full font-medium text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.06]"
                         >
                           <Pencil className="w-3 h-3" />
                           <span>Editar</span>
@@ -671,7 +685,7 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
                           type="button"
                           onClick={() => onDuplicateMeta(m)}
                           aria-label={`Duplicar meta ${m.name}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full font-medium text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.06]"
+                          className="min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-full font-medium text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.06]"
                         >
                           <Copy className="w-3 h-3" />
                           <span>Duplicar</span>
@@ -680,7 +694,7 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
                           type="button"
                           onClick={() => onDeleteMeta(m)}
                           aria-label={`Excluir meta ${m.name}`}
-                          className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full font-medium text-[#FF8FA3] hover:bg-[#FF8FA3]/10"
+                          className="ml-auto min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-full font-medium text-[#FF8FA3] hover:bg-[#FF8FA3]/10"
                         >
                           <Trash2 className="w-3 h-3" />
                           <span>Excluir</span>
@@ -699,15 +713,15 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
       <dialog
         ref={dialogRef}
         onClose={() => setModalOpen(false)}
-        className="w-[calc(100%-24px)] max-w-lg rounded-[24px] border border-[#B9A5FF]/30 bg-[#181920]/95 backdrop-blur-2xl text-[#F5F5F7] p-6 backdrop:bg-black/70 backdrop:backdrop-blur-xs m-auto shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85)]"
+        className="w-[calc(100%-16px)] sm:w-[calc(100%-24px)] max-w-lg max-h-[92dvh] sm:max-h-[90vh] overflow-y-auto rounded-[20px] sm:rounded-[24px] border border-[#B9A5FF]/30 bg-[#181920]/95 backdrop-blur-2xl text-[#F5F5F7] p-4 sm:p-6 backdrop:bg-black/70 backdrop:backdrop-blur-xs m-auto shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85)]"
       >
-        <div className="flex items-center justify-between gap-3 mb-5">
+        <div className="flex items-center justify-between gap-3 mb-4 sm:mb-5">
           <h2 className="card-title-grad text-lg">{editId ? 'Editar meta' : 'Nova meta'}</h2>
           <button
             type="button"
             onClick={() => setModalOpen(false)}
             aria-label="Fechar modal"
-            className="p-1.5 rounded-full text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.08]"
+            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 inline-flex items-center justify-center p-1.5 rounded-full text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.08]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -722,7 +736,7 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
                 value={formName}
                 onChange={(e) => setFormName(e.target.value)}
                 placeholder="Ex.: BL NABZERO"
-                className="mt-1.5 w-full px-3.5 py-2 text-xs rounded-[12px] border border-white/[0.08] bg-white/[0.04] text-[#F5F5F7] placeholder:text-[#92939E]/60 focus:outline-none focus:border-[#B9A5FF]/50"
+                className="mt-1.5 w-full min-h-[42px] sm:min-h-0 px-3.5 py-2 text-xs rounded-[12px] border border-white/[0.08] bg-white/[0.04] text-[#F5F5F7] placeholder:text-[#92939E]/60 focus:outline-none focus:border-[#B9A5FF]/50"
               />
             </label>
             <label className="block text-xs font-medium text-[#92939E]">
@@ -733,7 +747,7 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
                 value={formTarget}
                 onChange={(e) => setFormTarget(e.target.value)}
                 placeholder="Ex.: 1.200"
-                className="mt-1.5 w-full px-3.5 py-2 text-xs rounded-[12px] border border-white/[0.08] bg-white/[0.04] text-[#F5F5F7] placeholder:text-[#92939E]/60 focus:outline-none focus:border-[#B9A5FF]/50"
+                className="mt-1.5 w-full min-h-[42px] sm:min-h-0 px-3.5 py-2 text-xs rounded-[12px] border border-white/[0.08] bg-white/[0.04] text-[#F5F5F7] placeholder:text-[#92939E]/60 focus:outline-none focus:border-[#B9A5FF]/50"
               />
             </label>
           </div>
@@ -745,7 +759,7 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
                 type="date"
                 value={formIni}
                 onChange={(e) => setFormIni(e.target.value)}
-                className="mt-1.5 w-full px-3.5 py-2 text-xs rounded-[12px] border border-white/[0.08] bg-white/[0.04] text-[#F5F5F7] focus:outline-none focus:border-[#B9A5FF]/50"
+                className="mt-1.5 w-full min-h-[42px] sm:min-h-0 px-3.5 py-2 text-xs rounded-[12px] border border-white/[0.08] bg-white/[0.04] text-[#F5F5F7] focus:outline-none focus:border-[#B9A5FF]/50"
               />
             </label>
             <label className="block text-xs font-medium text-[#92939E]">
@@ -754,7 +768,7 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
                 type="date"
                 value={formFim}
                 onChange={(e) => setFormFim(e.target.value)}
-                className="mt-1.5 w-full px-3.5 py-2 text-xs rounded-[12px] border border-white/[0.08] bg-white/[0.04] text-[#F5F5F7] focus:outline-none focus:border-[#B9A5FF]/50"
+                className="mt-1.5 w-full min-h-[42px] sm:min-h-0 px-3.5 py-2 text-xs rounded-[12px] border border-white/[0.08] bg-white/[0.04] text-[#F5F5F7] focus:outline-none focus:border-[#B9A5FF]/50"
               />
             </label>
           </div>
@@ -798,7 +812,7 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
                               type="button"
                               aria-pressed={active}
                               onClick={() => toggleChip(d, val)}
-                              className={`px-2.5 py-1 text-xs rounded-[8px] border transition-colors ${
+                              className={`min-h-[36px] sm:min-h-0 px-3 py-2 sm:px-2.5 sm:py-1 text-xs rounded-[8px] border transition-colors ${
                                 active
                                   ? 'border-[#B9A5FF]/45 bg-[#8B7CFF]/25 text-[#D0C4FF] font-semibold'
                                   : 'border-white/[0.08] bg-white/[0.03] text-[#92939E] hover:text-[#F5F5F7] hover:border-white/20'
@@ -822,11 +836,19 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
             </p>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/[0.08]">
-            <button type="button" onClick={() => setModalOpen(false)} className="bt h-9">
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="bt w-full sm:w-auto justify-center h-11 sm:h-9"
+            >
               Cancelar
             </button>
-            <button type="button" onClick={handleSave} className="bt bt-pri h-9 px-5">
+            <button
+              type="button"
+              onClick={handleSave}
+              className="bt bt-pri w-full sm:w-auto justify-center h-11 sm:h-9 px-5"
+            >
               {editId ? 'Salvar alterações' : 'Cadastrar meta'}
             </button>
           </div>

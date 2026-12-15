@@ -1754,7 +1754,7 @@ export default function App() {
                     setUsersModalOpen(true);
                     setMobileNavOpen(false);
                   }}
-                  className="bt flex-1 h-7 text-[11px] px-2"
+                  className="bt flex-1 min-h-[42px] lg:min-h-0 lg:h-7 text-[11px] px-2"
                 >
                   <Users className="w-3 h-3 text-[#B9A5FF]" />
                   <span>Usuários</span>
@@ -1763,7 +1763,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="bt flex-1 h-7 text-[11px] px-2"
+                className="bt flex-1 min-h-[42px] lg:min-h-0 lg:h-7 text-[11px] px-2"
                 title="Encerrar sessão"
               >
                 <LogOut className="w-3 h-3" />
@@ -1829,12 +1829,12 @@ export default function App() {
             className="fixed inset-0 bg-black/65 backdrop-blur-xs"
             onClick={() => setMobileNavOpen(false)}
           />
-          <aside className="relative z-50 w-72 max-w-[85vw] h-full glass-sidebar rounded-none rounded-r-[26px] px-[18px] py-[22px]">
+          <aside className="relative z-50 w-[84vw] max-w-[300px] h-full glass-sidebar rounded-none rounded-r-[24px] px-4 py-5 overflow-y-auto">
             <button
               type="button"
               onClick={() => setMobileNavOpen(false)}
               aria-label="Fechar menu"
-              className="absolute right-3 top-4 p-1.5 rounded-full text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.08]"
+              className="absolute right-3 top-3 min-w-[44px] min-h-[44px] grid place-items-center rounded-full text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.08]"
             >
               <X className="w-5 h-5" />
             </button>
@@ -1845,8 +1845,119 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="min-w-0 max-w-[1340px] w-full mx-auto px-0.5 sm:px-2 pt-1 sm:pt-2 pb-10">
-        {/* Top Utility Bar */}
-        <div className="flex flex-wrap items-center gap-2 mb-[18px]">
+        {/* Mobile / Tablet Top Utility Bar (< 1024px) */}
+        <div className="flex lg:hidden flex-col gap-2 mb-4 rounded-[18px] border border-white/[0.08] bg-[#202127]/70 backdrop-blur-md p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="Abrir menu"
+                className="bt min-w-[44px] min-h-[44px] px-0 shrink-0"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold text-[#F5F5F7] truncate">
+                  Revenda Guarabira
+                </div>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  {workspaceMeta.status === 'expired' ? (
+                    <span className="status-pill a gap-1 py-0.5 px-2 text-[10px] font-semibold">
+                      <Clock className="w-2.5 h-2.5 text-[#FFBE78]" />
+                      <span>EXPIRADA (24H)</span>
+                    </span>
+                  ) : workspaceMeta.status === 'active' || hasData ? (
+                    <span className="status-pill g gap-1 py-0.5 px-2 text-[10px] font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#65DDA5]" />
+                      <span>
+                        ATIVA{ttlInfo.text && ttlInfo.text !== '–' ? ` · ${ttlInfo.text}` : ''}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="status-pill n gap-1 py-0.5 px-2 text-[10px]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#92939E]/60" />
+                      <span>BASE VAZIA</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={syncingWorkspace}
+                onClick={() => void loadSharedWorkspace(currentUser, true)}
+                aria-label="Sincronizar dados"
+                className={`bt min-w-[42px] min-h-[42px] px-2.5 ${
+                  hasRemoteUpdate ? 'border-[#65DDA5]/60 text-[#65DDA5]' : ''
+                }`}
+              >
+                <RefreshCw className={`w-4 h-4 ${syncingWorkspace ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">
+                  {hasRemoteUpdate ? 'Atualizar' : 'Sincronizar'}
+                </span>
+              </button>
+
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  aria-label="Importar relatórios"
+                  className="bt bt-pri min-h-[42px] px-3"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>Importar</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06] text-[11px]">
+            <div
+              className={`min-w-0 flex-1 leading-snug ${
+                hasData || (listaRefCount && cadRefCount)
+                  ? 'text-[#65DDA5]'
+                  : listaRefCount || cadRefCount
+                  ? 'text-[#B9A5FF]'
+                  : 'text-[#92939E]'
+              }`}
+            >
+              <span>{importSummaryText}</span>
+              {workspaceMeta.updatedAt && (
+                <span className="text-[#92939E] ml-1.5">
+                  · {workspaceMeta.updatedAt.slice(0, 10).split('-').reverse().join('/')} às{' '}
+                  {workspaceMeta.updatedAt.slice(11, 16)}
+                </span>
+              )}
+              {workspaceMeta.updatedBy && (
+                <span className="text-[#92939E] ml-1">por {workspaceMeta.updatedBy}</span>
+              )}
+            </div>
+
+            {!canEdit ? (
+              <span className="status-pill c gap-1 py-0.5 px-2 text-[10px] shrink-0">
+                <Eye className="w-3 h-3" />
+                <span>Somente leitura</span>
+              </span>
+            ) : (
+              hasData && (
+                <button
+                  type="button"
+                  onClick={handleClearAll}
+                  className="text-[11px] font-semibold text-[#FF8FA3] hover:underline inline-flex items-center gap-1 py-1 px-1.5 shrink-0"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>Limpar</span>
+                </button>
+              )
+            )}
+          </div>
+        </div>
+
+        {/* Desktop Top Utility Bar (>= 1024px) — preserved 100% identically */}
+        <div className="hidden lg:flex flex-wrap items-center gap-2 mb-[18px]">
           <button
             type="button"
             onClick={() => setMobileNavOpen(true)}
@@ -2176,9 +2287,9 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 px-5 py-2.5 rounded-full border border-[#B9A5FF]/35 bg-[#16161E]/95 backdrop-blur-xl text-[#F5F5F7] text-xs font-semibold shadow-2xl"
+          className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-24px)] flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-2.5 rounded-2xl sm:rounded-full border border-[#B9A5FF]/35 bg-[#16161E]/95 backdrop-blur-xl text-[#F5F5F7] text-xs font-semibold shadow-2xl"
         >
-          <span>{toast.text}</span>
+          <span className="break-words">{toast.text}</span>
           {toast.undo && (
             <button
               type="button"
@@ -2186,7 +2297,7 @@ export default function App() {
                 toast.undo?.();
                 setToast(null);
               }}
-              className="text-[#B9A5FF] font-bold hover:text-[#D0C4FF] hover:underline"
+              className="text-[#B9A5FF] font-bold hover:text-[#D0C4FF] hover:underline shrink-0 py-1"
             >
               Desfazer
             </button>

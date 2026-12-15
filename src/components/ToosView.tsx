@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, PackagePlus, Search, Trash2 } from 'lucide-react';
 import { ToosBaseRow, ToosComputedRow } from '../types/dashboard';
 import { fmt } from '../utils/formatters';
 import { downloadCsv } from '../utils/excelIo';
+import { getPaginationSlice, MOBILE_PAGE_SIZE } from '../utils/pagination';
 import { buildToosCsv, calcToosRow, TOOS_COLS } from '../utils/toosProcessor';
+import { MobilePaginationBar, MobileViewToggle } from './MobileTableControls';
 
 interface ToosViewProps {
   baseRows: ToosBaseRow[];
@@ -36,6 +38,8 @@ export const ToosView: React.FC<ToosViewProps> = ({
   const [sortK, setSortK] = useState<keyof ToosComputedRow>('falta');
   const [sortD, setSortD] = useState<1 | -1>(-1);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [mobileView, setMobileView] = useState<'cards' | 'table'>('cards');
+  const [mobilePage, setMobilePage] = useState(1);
 
   const computedRows = useMemo(
     () => baseRows.map((r) => calcToosRow(r, demOverrides)),
@@ -72,6 +76,15 @@ export const ToosView: React.FC<ToosViewProps> = ({
       return 0;
     });
   }, [baseForKpis, statusFilter, sortK, sortD]);
+
+  useEffect(() => {
+    setMobilePage(1);
+  }, [filtered.length, busca, statusFilter, cestaFilter]);
+
+  const mobilePageData = useMemo(
+    () => getPaginationSlice(filtered, mobilePage, MOBILE_PAGE_SIZE),
+    [filtered, mobilePage]
+  );
 
   const kpiStats = useMemo(() => {
     const tot = (arr: ToosComputedRow[], key: 'toos') =>
@@ -218,25 +231,30 @@ export const ToosView: React.FC<ToosViewProps> = ({
   return (
     <div className="space-y-5">
       {/* 6 Interactive KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-3.5">
         {kpiCards.map((c) => (
           <button
             key={c.title}
             type="button"
             onClick={() => handleKpiAction(c.action, c.active)}
-            className={`glass-card kpi-card text-left px-4 py-4 transition-all ${
+            className={`glass-card kpi-card text-left px-3 py-3 sm:px-4 sm:py-4 transition-all ${
               c.active
                 ? 'border-[#B9A5FF]/60 bg-[#B9A5FF]/[0.12] ring-1 ring-[#B9A5FF]/40'
                 : ''
             }`}
           >
-            <div className="text-[12.5px] font-bold leading-snug" style={{ color: c.accent }}>
+            <div
+              className="text-[11.5px] sm:text-[12.5px] font-bold leading-snug"
+              style={{ color: c.accent }}
+            >
               {c.title}
             </div>
-            <div className="mt-2 text-[24px] sm:text-[26px] font-bold tracking-[-0.03em] leading-[1.08] text-[#F5F5F7] tabular-nums">
+            <div className="mt-1.5 sm:mt-2 text-[20px] sm:text-[26px] font-bold tracking-[-0.03em] leading-[1.08] text-[#F5F5F7] tabular-nums">
               {c.value}
             </div>
-            <div className="text-[11px] text-[#92939E] mt-1.5 leading-snug">{c.sub}</div>
+            <div className="text-[10.5px] sm:text-[11px] text-[#92939E] mt-1 sm:mt-1.5 leading-snug">
+              {c.sub}
+            </div>
           </button>
         ))}
       </div>
@@ -259,7 +277,7 @@ export const ToosView: React.FC<ToosViewProps> = ({
 
         {/* Filter & Action Bar */}
         <div className="flex flex-wrap items-end gap-2.5">
-          <div className="flex-1 min-w-[210px]">
+          <div className="w-full sm:flex-1 sm:min-w-[210px]">
             <label htmlFor="toos-search" className="sl block mb-1.5">
               Buscar código ou descrição
             </label>
@@ -271,12 +289,12 @@ export const ToosView: React.FC<ToosViewProps> = ({
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
                 placeholder="Ex.: 982 ou SKOL 600ML"
-                className="w-full h-[38px] rounded-full border border-white/[0.12] bg-white/[0.04] pl-9 pr-4 text-[13px] text-[#F5F5F7] placeholder:text-[#92939E]/60 focus:outline-none focus:border-[#B9A5FF] focus:bg-[#B9A5FF]/[0.07]"
+                className="w-full h-[42px] sm:h-[38px] rounded-full border border-white/[0.12] bg-white/[0.04] pl-9 pr-4 text-[13px] text-[#F5F5F7] placeholder:text-[#92939E]/60 focus:outline-none focus:border-[#B9A5FF] focus:bg-[#B9A5FF]/[0.07]"
               />
             </div>
           </div>
 
-          <div className="min-w-[165px]">
+          <div className="w-[calc(50%-5px)] sm:w-auto sm:min-w-[165px]">
             <label htmlFor="toos-status" className="sl block mb-1.5">
               Status
             </label>
@@ -284,7 +302,7 @@ export const ToosView: React.FC<ToosViewProps> = ({
               id="toos-status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-              className="w-full h-[38px] rounded-full border border-white/[0.12] bg-white/[0.04] px-3.5 text-[13px] text-[#F5F5F7] focus:outline-none focus:border-[#B9A5FF]"
+              className="w-full h-[42px] sm:h-[38px] rounded-full border border-white/[0.12] bg-white/[0.04] px-3.5 text-[13px] text-[#F5F5F7] focus:outline-none focus:border-[#B9A5FF]"
             >
               <option value="all" className="bg-[#181920]">
                 Todos
@@ -301,7 +319,7 @@ export const ToosView: React.FC<ToosViewProps> = ({
             </select>
           </div>
 
-          <div className="min-w-[175px]">
+          <div className="w-[calc(50%-5px)] sm:w-auto sm:min-w-[175px]">
             <label htmlFor="toos-cesta" className="sl block mb-1.5">
               Cesta Stock Out
             </label>
@@ -309,7 +327,7 @@ export const ToosView: React.FC<ToosViewProps> = ({
               id="toos-cesta"
               value={cestaFilter}
               onChange={(e) => setCestaFilter(e.target.value as CestaFilter)}
-              className="w-full h-[38px] rounded-full border border-white/[0.12] bg-white/[0.04] px-3.5 text-[13px] text-[#F5F5F7] focus:outline-none focus:border-[#B9A5FF]"
+              className="w-full h-[42px] sm:h-[38px] rounded-full border border-white/[0.12] bg-white/[0.04] px-3.5 text-[13px] text-[#F5F5F7] focus:outline-none focus:border-[#B9A5FF]"
             >
               <option value="all" className="bg-[#181920]">
                 Cesta: todos
@@ -323,10 +341,10 @@ export const ToosView: React.FC<ToosViewProps> = ({
             </select>
           </div>
 
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-2 sm:ml-auto">
             {canEdit &&
               (confirmClear ? (
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FF8FA3]/40 bg-[#FF8FA3]/10 px-2.5 py-1">
+                <div className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-[#FF8FA3]/40 bg-[#FF8FA3]/10 px-3 py-1.5 min-h-[42px] sm:min-h-0">
                   <span className="text-[11px] text-[#FF8FA3] font-semibold">
                     Apagar demandas?
                   </span>
@@ -353,7 +371,7 @@ export const ToosView: React.FC<ToosViewProps> = ({
                   type="button"
                   onClick={() => setConfirmClear(true)}
                   disabled={!hasSavedDemands}
-                  className="bt h-[38px]"
+                  className="bt flex-1 sm:flex-initial justify-center h-[42px] sm:h-[38px]"
                   title="Limpar demandas digitadas manualmente"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -364,7 +382,7 @@ export const ToosView: React.FC<ToosViewProps> = ({
             <button
               type="button"
               onClick={() => downloadCsv(buildToosCsv(filtered), 'toos_necessidade.csv')}
-              className="bt bt-pri h-[38px]"
+              className="bt bt-pri flex-1 sm:flex-initial justify-center h-[42px] sm:h-[38px]"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Exportar CSV</span>
@@ -372,8 +390,147 @@ export const ToosView: React.FC<ToosViewProps> = ({
           </div>
         </div>
 
+        <MobileViewToggle mode={mobileView} onChange={setMobileView} />
+
+        {/* Mobile Card List (< 768px) */}
+        <div className={mobileView === 'cards' ? 'md:hidden space-y-2.5' : 'hidden'}>
+          {filtered.length === 0 ? (
+            <div className="py-8 text-center text-sm text-[#92939E]">
+              Nenhum produto encontrado com os filtros atuais.
+            </div>
+          ) : (
+            <>
+              {mobilePageData.slice.map((r) => {
+                const inputVal =
+                  demOverrides[r.cod] ??
+                  (typeof r.auto === 'number' && Number.isFinite(r.auto)
+                    ? String(Number(r.auto.toFixed(3)))
+                    : '');
+                const statusClass = r.st === 'ressuprimento' ? 'r' : r.st === 'ok' ? 'g' : 'w';
+
+                return (
+                  <article
+                    key={r.cod}
+                    className="rounded-[16px] border border-white/[0.08] bg-white/[0.025] p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#92939E]">
+                          <span className="tabular-nums font-bold text-[#B9A5FF]">{r.cod}</span>
+                          <span>·</span>
+                          <span>{r.un}</span>
+                          {r.cesta && (
+                            <>
+                              <span>·</span>
+                              <span className="text-[#65DDA5] font-semibold">Cesta Stock Out</span>
+                            </>
+                          )}
+                        </div>
+                        <h3 className="text-[13.5px] font-bold text-[#F5F5F7] leading-snug mt-0.5 break-words">
+                          {r.desc}
+                        </h3>
+                      </div>
+                      <span className={`status-pill ${statusClass} shrink-0`}>{r.st}</span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06] text-xs">
+                      <div>
+                        <span className="block text-[10.5px] text-[#92939E]">TOOS (HL)</span>
+                        <strong
+                          className={`tabular-nums ${
+                            r.st === 'ressuprimento' ? 'text-[#FF8FA3]' : 'text-[#F5F5F7]'
+                          }`}
+                        >
+                          {fmtToos(r.toos, 2)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[10.5px] text-[#92939E]">TOOS (PL)</span>
+                        <strong
+                          className={`tabular-nums ${
+                            r.st === 'ressuprimento' ? 'text-[#FF8FA3]' : 'text-[#F5F5F7]/90'
+                          }`}
+                        >
+                          {fmtToos(r.toosPal, 2)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[10.5px] text-[#92939E]">TOOS (CX)</span>
+                        <strong
+                          className={`tabular-nums ${
+                            r.st === 'ressuprimento' ? 'text-[#FF8FA3]' : 'text-[#F5F5F7]/90'
+                          }`}
+                        >
+                          {fmtToos(r.toosCx, 0)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[10.5px] text-[#92939E]">Saldo (HL)</span>
+                        <strong
+                          className={`tabular-nums ${
+                            r.saldoHl < 0 ? 'text-[#FF8FA3]' : 'text-[#F5F5F7]'
+                          }`}
+                        >
+                          {fmtToos(r.saldoHl, 2)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[10.5px] text-[#92939E]">Estq / Saída</span>
+                        <strong className="tabular-nums text-[#F5F5F7]/85">
+                          {fmtToos(r.estq, 0)} / {fmtToos(r.saida, 0)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[10.5px] text-[#92939E]">Falta (HL)</span>
+                        <strong className="tabular-nums text-[#F5F5F7]/85">
+                          {fmtToos(r.falta, 2)}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
+                      <span className="text-xs font-medium text-[#92939E]">Demanda (HL)</span>
+                      {canEdit ? (
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          min="0"
+                          aria-label={`Demanda HL mobile do código ${r.cod}`}
+                          value={inputVal}
+                          onChange={(e) => onDemandChange(r.cod, e.target.value)}
+                          className="w-28 min-h-[42px] rounded-xl border border-white/[0.16] bg-white/[0.06] px-3 py-1.5 text-right text-sm font-semibold text-[#F5F5F7] tabular-nums focus:outline-none focus:border-[#B9A5FF] focus:bg-[#B9A5FF]/10"
+                        />
+                      ) : (
+                        <strong className="text-sm tabular-nums text-[#F5F5F7]">
+                          {fmtToos(r.dem, 2)}
+                        </strong>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+
+              <MobilePaginationBar
+                page={mobilePageData.page}
+                totalPages={mobilePageData.totalPages}
+                totalItems={mobilePageData.totalItems}
+                startIndex={mobilePageData.startIndex}
+                endIndex={mobilePageData.endIndex}
+                onPageChange={setMobilePage}
+              />
+            </>
+          )}
+        </div>
+
         {/* Table */}
-        <div className="overflow-x-auto max-h-[600px]">
+        <div
+          className={
+            mobileView === 'cards'
+              ? 'hidden md:block overflow-x-auto max-h-[600px]'
+              : 'overflow-x-auto max-h-[600px]'
+          }
+        >
           <table className="glass-table [&_th]:px-1.5 [&_th]:text-[9.5px] [&_th]:tracking-[0.04em] [&_td]:px-1.5 [&_td]:py-2 [&_td]:text-[11.5px]">
             <thead>
               <tr>
@@ -457,7 +614,7 @@ export const ToosView: React.FC<ToosViewProps> = ({
                             aria-label={`Demanda HL do código ${r.cod}`}
                             value={inputVal}
                             onChange={(e) => onDemandChange(r.cod, e.target.value)}
-                            className="w-[62px] rounded-lg border border-white/[0.14] bg-white/[0.06] px-1.5 py-1 text-right text-[11.5px] text-[#F5F5F7] tabular-nums focus:outline-none focus:border-[#B9A5FF] focus:bg-[#B9A5FF]/10"
+                            className="w-[76px] md:w-[62px] rounded-lg border border-white/[0.14] bg-white/[0.06] px-1.5 py-1 text-right text-[11.5px] text-[#F5F5F7] tabular-nums focus:outline-none focus:border-[#B9A5FF] focus:bg-[#B9A5FF]/10"
                           />
                         ) : (
                           fmtToos(r.dem, 2)

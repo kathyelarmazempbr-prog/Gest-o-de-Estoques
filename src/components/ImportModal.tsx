@@ -199,7 +199,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             : 'border-dashed border-white/[0.14] bg-white/[0.03]'
         }`}
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-bold text-[#F5F5F7]">{title}</span>
@@ -235,7 +235,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
           <div className="flex items-center gap-1.5 shrink-0">
             <label
-              className={`bt cursor-pointer text-[11px] px-2.5 py-1.5 ${
+              className={`bt cursor-pointer text-[11px] px-3 py-1.5 flex-1 sm:flex-initial justify-center ${
                 saved ? '' : 'bt-pri'
               } ${isBusy ? 'opacity-60 pointer-events-none' : ''}`}
             >
@@ -270,7 +270,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 disabled={isBusy}
                 aria-label={removeAriaLabel}
                 title="Remover arquivo salvo"
-                className="p-1.5 rounded-full border border-white/[0.1] bg-white/[0.04] text-[#92939E] hover:text-[#FF8FA3] hover:border-[#FF8FA3]/40 hover:bg-[#FF8FA3]/10 transition-colors"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 p-2 sm:p-1.5 grid place-items-center rounded-full border border-white/[0.1] bg-white/[0.04] text-[#92939E] hover:text-[#FF8FA3] hover:border-[#FF8FA3]/40 hover:bg-[#FF8FA3]/10 transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -471,12 +471,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     <dialog
       ref={dialogRef}
       onClose={onClose}
-      className="w-[calc(100%-24px)] max-w-4xl max-h-[90vh] rounded-[24px] border border-[#B9A5FF]/30 bg-[#181920]/95 backdrop-blur-2xl text-[#F5F5F7] p-0 backdrop:bg-black/70 backdrop:backdrop-blur-xs m-auto shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85)] overflow-hidden"
+      className="w-[calc(100%-16px)] sm:w-[calc(100%-24px)] max-w-4xl max-h-[92dvh] sm:max-h-[90vh] rounded-[20px] sm:rounded-[24px] border border-[#B9A5FF]/30 bg-[#181920]/95 backdrop-blur-2xl text-[#F5F5F7] p-0 backdrop:bg-black/70 backdrop:backdrop-blur-xs m-auto shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85)] overflow-hidden"
     >
-      <div className="flex flex-col max-h-[90vh]">
+      <div className="flex flex-col max-h-[92dvh] sm:max-h-[90vh]">
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-white/[0.08]">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-start sm:items-center justify-between gap-3 sm:gap-4 px-4 py-3.5 sm:px-6 sm:py-4 border-b border-white/[0.08]">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl grid place-items-center bg-[#B9A5FF]/15 border border-[#B9A5FF]/25 text-[#B9A5FF] shrink-0">
               <FileSpreadsheet className="w-4 h-4" />
             </div>
@@ -505,16 +505,16 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar central de importação"
-            className="p-2 rounded-full text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.06] transition-colors shrink-0"
+            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 p-2 grid place-items-center rounded-full text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.06] transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="overflow-y-auto p-6 space-y-6">
+        <div className="overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
           {/* Base Fixa Permanente */}
-          <section className="rounded-[18px] border border-[#B9A5FF]/20 bg-[#B9A5FF]/[0.04] p-4 space-y-3">
+          <section className="rounded-[18px] border border-[#B9A5FF]/20 bg-[#B9A5FF]/[0.04] p-3.5 sm:p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <Database className="w-4 h-4 text-[#B9A5FF] shrink-0" />
@@ -783,28 +783,28 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-t border-white/[0.08] bg-white/[0.02]">
+        <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 px-4 py-3.5 sm:px-6 sm:py-4 border-t border-white/[0.08] bg-white/[0.02]">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClearAll}
-              className="bt border-[#FF8FA3]/30 text-[#FF8FA3] hover:border-[#FF8FA3]/60 hover:bg-[#FF8FA3]/10"
+              className="bt w-full sm:w-auto border-[#FF8FA3]/30 text-[#FF8FA3] hover:border-[#FF8FA3]/60 hover:bg-[#FF8FA3]/10"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Limpar diários</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             {allError && (
-              <span className="text-xs text-[#FF8FA3] font-semibold mr-2">{allError}</span>
+              <span className="text-xs text-[#FF8FA3] font-semibold sm:mr-2">{allError}</span>
             )}
             {hasAnyPending ? (
               <button
                 type="button"
                 onClick={handleProcessAllAndFinish}
                 disabled={busyAll || busyStock || busySellIn}
-                className="bt bt-pri bg-gradient-to-r from-[#8B5CF6] via-[#7C3AED] to-[#6366F1] font-bold text-white shadow-lg hover:brightness-110 active:scale-[0.98] transition-all px-4 py-2"
+                className="bt bt-pri bg-gradient-to-r from-[#8B5CF6] via-[#7C3AED] to-[#6366F1] font-bold text-white shadow-lg hover:brightness-110 active:scale-[0.98] transition-all px-4 py-2.5 h-auto min-h-[42px] whitespace-normal text-center"
               >
                 {busyAll ? (
                   <>
@@ -821,7 +821,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 )}
               </button>
             ) : (
-              <button type="button" onClick={onClose} className="bt bt-pri">
+              <button type="button" onClick={onClose} className="bt bt-pri w-full sm:w-auto">
                 Concluir
               </button>
             )}

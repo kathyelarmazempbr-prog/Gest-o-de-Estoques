@@ -354,6 +354,97 @@ body::after {
   background: rgba(185, 165, 255, 0.28);
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* Tablet & Small Laptop (<= 1023px): preserve desktop >= 1024px completely untouched */
+@media (max-width: 1023px) {
+  .glass-sidebar {
+    padding-top: max(18px, env(safe-area-inset-top, 18px));
+    padding-bottom: max(18px, env(safe-area-inset-bottom, 18px));
+  }
+
+  .nav-btn {
+    min-height: 44px;
+    padding: 10px 13px;
+  }
+}
+
+/* Mobile Phones (<= 767px) */
+@media (max-width: 767px) {
+  .glass-card,
+  .glass-card-static {
+    padding: 15px;
+    border-radius: 18px;
+  }
+
+  .glass-card:hover {
+    transform: none;
+  }
+
+  .note-dashed {
+    padding: 14px;
+    border-radius: 16px;
+  }
+
+  .card-title-grad {
+    font-size: 15.5px;
+    width: auto;
+    max-width: 100%;
+  }
+
+  .bt {
+    min-height: 40px;
+    padding: 0 13px;
+    font-size: 12.5px;
+  }
+
+  .kpi-card {
+    padding: 14px !important;
+  }
+
+  .kpi-card::after {
+    width: 100px;
+    height: 100px;
+    right: -36px;
+    top: -42px;
+  }
+
+  .glass-table {
+    font-size: 12px;
+  }
+
+  .glass-table th {
+    padding: 8px 8px 6px;
+  }
+
+  .glass-table td {
+    padding: 9px 8px;
+  }
+
+  /* Prevent iOS/Android auto-zoom when focusing inputs */
+  input[type='text'],
+  input[type='password'],
+  input[type='search'],
+  input[type='number'],
+  input[type='date'],
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Extra Narrow Screens (<= 414px) */
+@media (max-width: 414px) {
+  .glass-card,
+  .glass-card-static {
+    padding: 13px;
+    border-radius: 16px;
+  }
+}
+
 @media print {
   aside,
   header,

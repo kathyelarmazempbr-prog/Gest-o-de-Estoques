@@ -1,9 +1,11 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, FileSpreadsheet } from 'lucide-react';
 import { SkuItem, StockFilters, StockStatus } from '../types/dashboard';
 import { brl, brl2, fmt } from '../utils/formatters';
 import { buildStockCsv } from '../utils/stockProcessor';
 import { downloadCsv } from '../utils/excelIo';
+import { getPaginationSlice, MOBILE_PAGE_SIZE } from '../utils/pagination';
+import { MobilePaginationBar, MobileViewToggle } from './MobileTableControls';
 import { StockFilterBar } from './StockFilterBar';
 
 interface StockCostViewProps {
@@ -63,6 +65,8 @@ export const StockCostView: React.FC<StockCostViewProps> = ({
   const [sortKey, setSortKey] = useState<CostSortKey>('valorDisp');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [verMais, setVerMais] = useState(false);
+  const [mobileView, setMobileView] = useState<'cards' | 'table'>('cards');
+  const [mobilePage, setMobilePage] = useState(1);
   const tableRef = useRef<HTMLDivElement>(null);
 
   const filteredWithPct = useMemo(() => {
@@ -105,6 +109,15 @@ export const StockCostView: React.FC<StockCostViewProps> = ({
         return sortDir === 'asc' ? na - nb : nb - na;
       });
   }, [dados, filters, sortKey, sortDir]);
+
+  useEffect(() => {
+    setMobilePage(1);
+  }, [filteredWithPct.length, filters]);
+
+  const mobilePageData = useMemo(
+    () => getPaginationSlice(filteredWithPct, mobilePage, MOBILE_PAGE_SIZE),
+    [filteredWithPct, mobilePage]
+  );
 
   if (!dados.length) {
     return (
@@ -193,9 +206,9 @@ export const StockCostView: React.FC<StockCostViewProps> = ({
   return (
     <div className="space-y-5">
       {semNenhumCusto && (
-        <div className="flex items-center justify-between gap-3 rounded-[18px] border border-[#FBBF24]/35 bg-[#FBBF24]/[0.08] px-4 py-3 text-xs text-[#FBBF24]">
-          <div className="flex items-center gap-2.5">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[18px] border border-[#FBBF24]/35 bg-[#FBBF24]/[0.08] px-4 py-3 text-xs text-[#FBBF24]">
+          <div className="flex items-start sm:items-center gap-2.5">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 sm:mt-0" />
             <span>
               Nenhum valor de mercadoria carregado.
               {canEdit
@@ -204,7 +217,7 @@ export const StockCostView: React.FC<StockCostViewProps> = ({
             </span>
           </div>
           {canEdit && (
-            <button type="button" onClick={onOpenImport} className="bt">
+            <button type="button" onClick={onOpenImport} className="bt w-full sm:w-auto justify-center shrink-0">
               Importar tabela
             </button>
           )}
@@ -212,22 +225,22 @@ export const StockCostView: React.FC<StockCostViewProps> = ({
       )}
 
       {/* KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-[18px]">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-[18px]">
         <div className="glass-card kpi-card">
-          <div className="text-[14px] font-bold text-[#B9A5FF]">Valor em estoque</div>
-          <div className="mt-3 text-[32px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
+          <div className="text-[13px] sm:text-[14px] font-bold text-[#B9A5FF]">Valor em estoque</div>
+          <div className="mt-2 sm:mt-3 text-[24px] sm:text-[32px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums break-words">
             {brl(totalValor)}
           </div>
         </div>
         <div className="glass-card kpi-card">
-          <div className="text-[14px] font-bold text-[#65DDA5]">Venda média (R$/dia)</div>
-          <div className="mt-3 text-[32px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
+          <div className="text-[13px] sm:text-[14px] font-bold text-[#65DDA5]">Venda média (R$/dia)</div>
+          <div className="mt-2 sm:mt-3 text-[24px] sm:text-[32px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums break-words">
             {brl(vendaDiaValor)}
           </div>
         </div>
         <div className="glass-card kpi-card">
-          <div className="text-[14px] font-bold text-[#FBBF24]">SKUs sem valor</div>
-          <div className="mt-3 text-[32px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
+          <div className="text-[13px] sm:text-[14px] font-bold text-[#FBBF24]">SKUs sem valor</div>
+          <div className="mt-2 sm:mt-3 text-[24px] sm:text-[32px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
             {fmt(semValor)}
           </div>
         </div>
@@ -379,8 +392,85 @@ export const StockCostView: React.FC<StockCostViewProps> = ({
           options={filterOptions}
         />
 
-        <div className="overflow-x-auto max-h-[600px]">
-          <table className="glass-table">
+        {filteredWithPct.length === 0 ? (
+          <div className="py-10 text-center text-sm text-[#92939E]">
+            Nenhum item corresponde aos filtros atuais.
+          </div>
+        ) : (
+          <>
+            <MobileViewToggle mode={mobileView} onChange={setMobileView} />
+
+            {/* Mobile Card List (< 768px) */}
+            <div className={mobileView === 'cards' ? 'md:hidden space-y-2.5' : 'hidden'}>
+              {mobilePageData.slice.map((x) => (
+                <article
+                  key={x.sku}
+                  className="rounded-[16px] border border-white/[0.08] bg-white/[0.025] p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-[11px] text-[#92939E]">
+                        <span className="tabular-nums font-bold text-[#B9A5FF]">{x.sku}</span>
+                        <span>·</span>
+                        <span className="font-bold text-[#D0C4FF]">Curva {x.abc}</span>
+                        <span>·</span>
+                        <span className="tabular-nums">{fmt(x.pctValor, 1)}% do valor</span>
+                      </div>
+                      <h3 className="text-[13.5px] font-bold text-[#F5F5F7] leading-snug mt-0.5 break-words">
+                        {x.produto}
+                      </h3>
+                    </div>
+                    <span className={`${statusPillClass(x.status)} shrink-0`}>{x.status}</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/[0.06] text-xs">
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Valor em estoque</span>
+                      <strong className="tabular-nums text-[13px] text-[#F5F5F7]">
+                        {x.custo > 0 ? brl2(x.valorDisp) : '—'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Mercadoria (cx)</span>
+                      <strong className="tabular-nums text-[#F5F5F7]/90">
+                        {x.custo > 0 ? brl2(x.custo) : '—'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Disp. (cx) · Dias est.</span>
+                      <strong className="tabular-nums text-[#F5F5F7]/90">
+                        {fmt(x.disponivel)} cx ·{' '}
+                        {x.vendaMedia > 0 ? `${fmt(Math.max(0, x.diasEst), 0)}d` : '—'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Venda (cx · R$/dia)</span>
+                      <strong className="tabular-nums text-[#65DDA5]">
+                        {fmt(x.vendaMedia)} · {x.custo > 0 ? brl2(x.valorVendaDia) : '—'}
+                      </strong>
+                    </div>
+                  </div>
+                </article>
+              ))}
+
+              <MobilePaginationBar
+                page={mobilePageData.page}
+                totalPages={mobilePageData.totalPages}
+                totalItems={mobilePageData.totalItems}
+                startIndex={mobilePageData.startIndex}
+                endIndex={mobilePageData.endIndex}
+                onPageChange={setMobilePage}
+              />
+            </div>
+
+            <div
+              className={
+                mobileView === 'cards'
+                  ? 'hidden md:block overflow-x-auto max-h-[600px]'
+                  : 'overflow-x-auto max-h-[600px]'
+              }
+            >
+              <table className="glass-table">
             <thead>
               <tr>
                 {renderTh('sku', 'Cód.', 'left')}
@@ -433,6 +523,8 @@ export const StockCostView: React.FC<StockCostViewProps> = ({
             </tbody>
           </table>
         </div>
+          </>
+        )}
       </div>
     </div>
   );

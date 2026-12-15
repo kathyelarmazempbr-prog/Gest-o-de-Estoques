@@ -170,16 +170,16 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
     <dialog
       ref={dialogRef}
       onClose={onClose}
-      className="w-[calc(100%-24px)] max-w-4xl max-h-[90vh] rounded-[24px] border border-[#B9A5FF]/30 bg-[#181920]/95 backdrop-blur-2xl text-[#F5F5F7] p-0 backdrop:bg-black/70 backdrop:backdrop-blur-xs m-auto shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85)] overflow-hidden"
+      className="w-[calc(100%-16px)] sm:w-[calc(100%-24px)] max-w-4xl max-h-[92dvh] sm:max-h-[90vh] rounded-[20px] sm:rounded-[24px] border border-[#B9A5FF]/30 bg-[#181920]/95 backdrop-blur-2xl text-[#F5F5F7] p-0 backdrop:bg-black/70 backdrop:backdrop-blur-xs m-auto shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85)] overflow-hidden"
     >
-      <div className="flex flex-col max-h-[90vh]">
+      <div className="flex flex-col max-h-[92dvh] sm:max-h-[90vh]">
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-white/[0.08]">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl grid place-items-center bg-[#B9A5FF]/15 border border-[#B9A5FF]/25 text-[#B9A5FF]">
+        <div className="flex items-start sm:items-center justify-between gap-3 sm:gap-4 px-4 py-3.5 sm:px-6 sm:py-4 border-b border-white/[0.08]">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl grid place-items-center bg-[#B9A5FF]/15 border border-[#B9A5FF]/25 text-[#B9A5FF] shrink-0">
               <Users className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="card-title-grad text-base">Gerenciamento de Usuários e Perfis</h2>
               <p className="text-xs text-[#92939E] mt-0.5">
                 Cadastre nome, matrícula, senha e perfil (Visualizador, Atualizador ou Administrador).
@@ -190,17 +190,17 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar gerenciamento de usuários"
-            className="p-2 rounded-full text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.06]"
+            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 p-2 grid place-items-center rounded-full text-[#92939E] hover:text-[#F5F5F7] hover:bg-white/[0.06] shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="overflow-y-auto p-6 space-y-6">
+        <div className="overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
           {/* Create User Form */}
           <form
             onSubmit={handleCreate}
-            className="rounded-[18px] border border-[#B9A5FF]/20 bg-[#B9A5FF]/[0.04] p-4 space-y-3"
+            className="rounded-[18px] border border-[#B9A5FF]/20 bg-[#B9A5FF]/[0.04] p-3.5 sm:p-4 space-y-3"
           >
             <div className="flex items-center gap-2 text-sm font-bold text-[#F5F5F7]">
               <Plus className="w-4 h-4 text-[#B9A5FF]" />
@@ -323,13 +323,13 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                           <select
                             aria-label={`Perfil de ${u.name}`}
                             value={u.role}
                             disabled={isBusy || isSelf}
                             onChange={(e) => void handleRoleChange(u, e.target.value as UserRole)}
-                            className="h-8 rounded-full border border-white/[0.12] bg-[#202127] px-3 text-xs text-[#F5F5F7] focus:outline-none focus:border-[#B9A5FF] disabled:opacity-60"
+                            className="w-full sm:w-auto h-10 sm:h-8 rounded-full border border-white/[0.12] bg-[#202127] px-3 text-xs text-[#F5F5F7] focus:outline-none focus:border-[#B9A5FF] disabled:opacity-60"
                           >
                             {(Object.keys(ROLE_LABELS) as UserRole[]).map((rk) => (
                               <option key={rk} value={rk}>
@@ -347,7 +347,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
                                 setSelfPwdValue('');
                               }}
                               title="Alterar minha senha"
-                              className="bt h-8 px-2.5"
+                              className="bt h-10 sm:h-8 px-3 sm:px-2.5"
                             >
                               <KeyRound className="w-3.5 h-3.5" />
                               <span>Minha senha</span>
@@ -449,12 +449,12 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 px-6 py-4 border-t border-white/[0.08] bg-white/[0.02]">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 px-4 py-3.5 sm:px-6 sm:py-4 border-t border-white/[0.08] bg-white/[0.02]">
           <div className="flex items-center gap-2 text-xs text-[#92939E]">
-            <ShieldCheck className="w-4 h-4 text-[#B9A5FF]" />
+            <ShieldCheck className="w-4 h-4 text-[#B9A5FF] shrink-0" />
             <span>Perfis e bloqueios são aplicados em tempo real no Firebase.</span>
           </div>
-          <button type="button" onClick={onClose} className="bt bt-pri">
+          <button type="button" onClick={onClose} className="bt bt-pri w-full sm:w-auto">
             Concluir
           </button>
         </div>

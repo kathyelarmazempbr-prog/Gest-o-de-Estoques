@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -18,6 +18,8 @@ import {
 import { cnCategory, fmt } from '../utils/formatters';
 import { aggregateSellIn, enrichNote } from '../utils/sellInProcessor';
 import { exportSellInWorkbook } from '../utils/excelIo';
+import { getPaginationSlice, MOBILE_PAGE_SIZE } from '../utils/pagination';
+import { MobilePaginationBar, MobileViewToggle } from './MobileTableControls';
 import { MultiSelect } from './MultiSelect';
 import {
   SellInProductDimKey,
@@ -66,6 +68,8 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
   const [sortKey, setSortKey] = useState<SortKey>('hl');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [showCharts, setShowCharts] = useState(true);
+  const [mobileView, setMobileView] = useState<'cards' | 'table'>('cards');
+  const [mobilePage, setMobilePage] = useState(1);
 
   const fabOptions = useMemo(
     () =>
@@ -188,6 +192,23 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
     });
   }, [agg.products, sortKey, sortDir]);
 
+  useEffect(() => {
+    setMobilePage(1);
+  }, [
+    sortedProducts.length,
+    search,
+    activeYears,
+    activeMonths,
+    activeDays,
+    selectedFab,
+    productFilters,
+  ]);
+
+  const mobilePageData = useMemo(
+    () => getPaginationSlice(sortedProducts, mobilePage, MOBILE_PAGE_SIZE),
+    [sortedProducts, mobilePage]
+  );
+
   const periodSubtitle = useMemo(() => {
     const mesNome = (m: string) =>
       new Date(2000, +m - 1, 1).toLocaleDateString('pt-BR', { month: 'long' });
@@ -308,9 +329,9 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
       {/* Period & Shared Filters */}
       <div className="glass-card-static space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="sl mr-1">Período:</span>
-            <div className="w-36">
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <span className="sl w-full sm:w-auto sm:mr-1">Período:</span>
+            <div className="flex-1 min-w-[115px] sm:flex-initial sm:w-36">
               <MultiSelect
                 label="Ano"
                 options={yearOptions}
@@ -320,7 +341,7 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
               />
             </div>
             {activeYears.length > 0 && (
-              <div className="w-36">
+              <div className="flex-1 min-w-[115px] sm:flex-initial sm:w-36">
                 <MultiSelect
                   label="Mês"
                   options={monthOptions}
@@ -332,7 +353,7 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
               </div>
             )}
             {activeMonths.length > 0 && (
-              <div className="w-36">
+              <div className="flex-1 min-w-[115px] sm:flex-initial sm:w-36">
                 <MultiSelect
                   label="Dia"
                   options={dayOptions}
@@ -342,17 +363,25 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
                 />
               </div>
             )}
-            <span className="text-xs text-[#92939E] ml-1">
+            <span className="text-xs text-[#92939E] w-full sm:w-auto sm:ml-1">
               {new Set(notes.map((r) => r.dt)).size} datas disponíveis
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setShowCharts((s) => !s)} className="bt h-9">
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCharts((s) => !s)}
+              className="bt flex-1 sm:flex-initial justify-center h-10 sm:h-9"
+            >
               <BarChart3 className="w-3.5 h-3.5" />
               <span>{showCharts ? 'Ocultar gráficos' : 'Mostrar gráficos'}</span>
             </button>
-            <button type="button" onClick={handleExportExcel} className="bt bt-pri h-9">
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="bt bt-pri flex-1 sm:flex-initial justify-center h-10 sm:h-9"
+            >
               <Download className="w-3.5 h-3.5" />
               <span>Exportar Excel</span>
             </button>
@@ -373,13 +402,13 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[18px]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-[18px]">
         <div className="glass-card kpi-card">
-          <div className="text-[14px] font-bold text-[#B9A5FF]">HL total</div>
-          <div className="mt-3.5 mb-1 text-[34px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
+          <div className="text-[13px] sm:text-[14px] font-bold text-[#B9A5FF]">HL total</div>
+          <div className="mt-2 sm:mt-3.5 mb-1 text-[24px] sm:text-[28px] lg:text-[34px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
             {fmt(agg.totHl)} <span className="text-sm font-semibold text-[#92939E]">HL</span>
           </div>
-          <div className="text-xs text-[#92939E]">
+          <div className="text-xs text-[#92939E] break-words">
             {agg.nfCount} notas fiscais · {agg.products.length} produtos · R${' '}
             {fmt(agg.totalValor, 0)}
           </div>
@@ -393,10 +422,10 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
           const val = agg.byCategory[item.key] || 0;
           return (
             <div key={item.key} className="glass-card kpi-card">
-              <div className="text-[14px] font-bold" style={{ color: item.color }}>
+              <div className="text-[13px] sm:text-[14px] font-bold" style={{ color: item.color }}>
                 {item.label}
               </div>
-              <div className="mt-3.5 mb-1 text-[34px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
+              <div className="mt-2 sm:mt-3.5 mb-1 text-[24px] sm:text-[28px] lg:text-[34px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
                 {fmt(val)}
               </div>
               <div className="text-xs text-[#92939E]">{shareText(val)}</div>
@@ -407,7 +436,7 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
 
       {/* Analytical Charts */}
       {showCharts && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-[18px]">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-[18px]">
           {/* Category Donut */}
           <section className="glass-card">
             <h2 className="card-title-grad">HL por categoria</h2>
@@ -415,19 +444,19 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
             {catTotal <= 0 ? (
               <p className="text-xs text-[#92939E]">Sem dados.</p>
             ) : (
-              <div className="flex flex-wrap items-center gap-6">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-center gap-5 sm:gap-6">
                 <div
-                  className="w-36 h-36 rounded-full grid place-items-center shrink-0"
+                  className="w-32 h-32 sm:w-36 sm:h-36 rounded-full grid place-items-center shrink-0 mx-auto sm:mx-0"
                   style={{ background: `conic-gradient(${donutGradient})` }}
                 >
-                  <div className="w-24 h-24 rounded-full bg-[#1C1D24] flex flex-col items-center justify-center border border-white/[0.08]">
-                    <span className="text-lg font-bold tabular-nums text-[#F5F5F7]">
+                  <div className="w-[84px] h-[84px] sm:w-24 sm:h-24 rounded-full bg-[#1C1D24] flex flex-col items-center justify-center border border-white/[0.08]">
+                    <span className="text-base sm:text-lg font-bold tabular-nums text-[#F5F5F7]">
                       {fmt(catTotal, 0)}
                     </span>
                     <span className="text-[10px] tracking-wider text-[#92939E]">HL</span>
                   </div>
                 </div>
-                <ul className="flex-1 min-w-[180px] space-y-2.5 text-xs">
+                <ul className="w-full sm:w-auto flex-1 min-w-0 sm:min-w-[180px] space-y-2.5 text-xs">
                   {catEntries.map(([k, v], idx) => {
                     const color = PAL[idx % PAL.length];
                     return (
@@ -472,7 +501,7 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
                   return (
                     <div
                       key={k}
-                      className="grid grid-cols-[minmax(80px,32%)_1fr_64px] gap-3 items-center text-xs"
+                      className="grid grid-cols-[minmax(76px,34%)_1fr_56px] sm:grid-cols-[minmax(80px,32%)_1fr_64px] gap-2 sm:gap-3 items-center text-xs"
                     >
                       <span className="truncate text-[#F5F5F7] font-medium">{k}</span>
                       <div className="h-2 bg-white/[0.06] rounded-full overflow-hidden">
@@ -507,7 +536,7 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
                   return (
                     <div
                       key={k}
-                      className="grid grid-cols-[minmax(80px,36%)_1fr_64px] gap-3 items-center text-xs"
+                      className="grid grid-cols-[minmax(76px,36%)_1fr_56px] sm:grid-cols-[minmax(80px,36%)_1fr_64px] gap-2 sm:gap-3 items-center text-xs"
                     >
                       <span className="truncate text-[#F5F5F7] font-medium">{k}</span>
                       <div className="h-2 bg-white/[0.06] rounded-full overflow-hidden">
@@ -535,7 +564,7 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
               <h2 className="card-title-grad">HL por dia de entrada</h2>
               <p className="text-xs text-[#92939E] mt-0.5 mb-4">Distribuição diária no mês</p>
             </div>
-            <div className="flex items-end gap-1 h-40">
+            <div className="flex items-end gap-[2px] sm:gap-1 h-32 sm:h-40">
               {Array.from({ length: daysInMonth }, (_, i) => {
                 const v = agg.byDay[i + 1] || 0;
                 const isPeak = v === maxDayHl && v > 0;
@@ -556,7 +585,7 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
                 );
               })}
             </div>
-            <div className="flex items-center justify-between text-xs text-[#92939E] mt-3 pt-2.5 border-t border-white/[0.08]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#92939E] mt-3 pt-2.5 border-t border-white/[0.08]">
               <span>Dia 1</span>
               <span className="tabular-nums text-[#D0C4FF]">
                 {peakDay ? `Pico: dia ${peakDay} · ${fmt(maxDayHl, 1)} HL` : ''}
@@ -601,12 +630,103 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar produto, marca ou código"
               aria-label="Buscar produto Sell-In"
-              className="w-full h-9 pl-9 pr-3.5 text-xs rounded-full border border-white/[0.08] bg-white/[0.04] text-[#F5F5F7] placeholder:text-[#92939E] focus:outline-none focus:border-[#B9A5FF]/50 focus:bg-[#B9A5FF]/[0.06] transition-colors"
+              className="w-full h-10 sm:h-9 pl-9 pr-3.5 text-xs rounded-full border border-white/[0.08] bg-white/[0.04] text-[#F5F5F7] placeholder:text-[#92939E] focus:outline-none focus:border-[#B9A5FF]/50 focus:bg-[#B9A5FF]/[0.06] transition-colors"
             />
           </div>
         </div>
 
-        <div className="overflow-x-auto max-h-[540px]">
+        <MobileViewToggle mode={mobileView} onChange={setMobileView} />
+
+        {/* Mobile Card List (< 768px) */}
+        <div className={mobileView === 'cards' ? 'md:hidden space-y-2.5' : 'hidden'}>
+          {sortedProducts.length === 0 ? (
+            <div className="py-8 text-center text-sm text-[#92939E]">
+              Nenhum produto encontrado.
+            </div>
+          ) : (
+            <>
+              {mobilePageData.slice.map((p) => (
+                <article
+                  key={p.cod}
+                  className="rounded-[16px] border border-white/[0.08] bg-white/[0.025] p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#92939E]">
+                        <span className="tabular-nums font-bold text-[#B9A5FF]">{p.cod}</span>
+                        <span>·</span>
+                        <span>{cnCategory(p.g)}</span>
+                        {p.e && (
+                          <>
+                            <span>·</span>
+                            <span>{p.e}</span>
+                          </>
+                        )}
+                      </div>
+                      <h3 className="text-[13.5px] font-bold text-[#F5F5F7] leading-snug mt-0.5 break-words">
+                        {p.desc}
+                      </h3>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="block text-[10px] text-[#92939E]">Volume</span>
+                      <strong className="tabular-nums text-sm font-bold text-[#22D3EE]">
+                        {fmt(p.hl)} HL
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06] text-xs">
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Qtde</span>
+                      <strong className="tabular-nums text-[#F5F5F7]">{fmt(p.q, 0)}</strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Paletes</span>
+                      <strong className="tabular-nums text-[#F5F5F7]">
+                        {p.pt == null ? '—' : fmt(p.pt, 2)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Valor (R$)</span>
+                      <strong className="tabular-nums text-[#F5F5F7]/90">{fmt(p.v)}</strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Subcat.</span>
+                      <strong className="text-[#92939E] truncate block">{p.s || '—'}</strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Grupo</span>
+                      <strong className="text-[#92939E] truncate block">{p.gr || '—'}</strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Fator · Ret.</span>
+                      <strong className="tabular-nums text-[#92939E]">
+                        {fmt(p.f, 3)} · {p.rt || '—'}
+                      </strong>
+                    </div>
+                  </div>
+                </article>
+              ))}
+
+              <MobilePaginationBar
+                page={mobilePageData.page}
+                totalPages={mobilePageData.totalPages}
+                totalItems={mobilePageData.totalItems}
+                startIndex={mobilePageData.startIndex}
+                endIndex={mobilePageData.endIndex}
+                onPageChange={setMobilePage}
+              />
+            </>
+          )}
+        </div>
+
+        <div
+          className={
+            mobileView === 'cards'
+              ? 'hidden md:block overflow-x-auto max-h-[540px]'
+              : 'overflow-x-auto max-h-[540px]'
+          }
+        >
           <table className="glass-table">
             <thead>
               <tr>

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Factory, LayoutGrid, Table as TableIcon } from 'lucide-react';
 import {
   FabricaItem,
@@ -10,6 +10,8 @@ import {
 import { chave, fmt, normFab } from '../utils/formatters';
 import { buildStockCsv } from '../utils/stockProcessor';
 import { downloadCsv } from '../utils/excelIo';
+import { getPaginationSlice, MOBILE_PAGE_SIZE } from '../utils/pagination';
+import { MobilePaginationBar, MobileViewToggle } from './MobileTableControls';
 import { StockFilterBar } from './StockFilterBar';
 
 interface StockFactoryViewProps {
@@ -45,6 +47,8 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
   canEdit = true,
 }) => {
   const [viewMode, setViewMode] = useState<'matrix' | 'table'>('matrix');
+  const [mobileTableView, setMobileTableView] = useState<'cards' | 'table'>('cards');
+  const [mobilePage, setMobilePage] = useState(1);
 
   const filtered = useMemo(() => {
     const q = filters.busca.trim().toLowerCase();
@@ -105,6 +109,15 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
     const semPainel = filtered.filter((x) => x.semPainel).length;
     return { skuCount, rowsCount, dispHl, dispPal, semPainel };
   }, [filtered]);
+
+  useEffect(() => {
+    setMobilePage(1);
+  }, [filtered.length, filters]);
+
+  const mobilePageData = useMemo(
+    () => getPaginationSlice(filtered, mobilePage, MOBILE_PAGE_SIZE),
+    [filtered, mobilePage]
+  );
 
   const handleExport = () => {
     const cols: { key: keyof FabricaItem; label: string }[] = [
@@ -205,7 +218,7 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
       )}
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3.5 max-sm:[&>*:last-child]:col-span-2">
         {[
           { label: 'SKUs na malha', val: fmt(kpis.skuCount), color: '#B9A5FF' },
           { label: 'SKU × fábrica', val: fmt(kpis.rowsCount), color: '#22D3EE' },
@@ -213,11 +226,11 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
           { label: 'Paletes disp.', val: fmt(kpis.dispPal, 1), color: '#D0C4FF' },
           { label: 'Sem dado CDD', val: fmt(kpis.semPainel), color: '#FBBF24' },
         ].map((k) => (
-          <div key={k.label} className="glass-card kpi-card px-4 py-4">
-            <div className="text-[13px] font-bold" style={{ color: k.color }}>
+          <div key={k.label} className="glass-card kpi-card px-3 py-3 sm:px-4 sm:py-4">
+            <div className="text-[12px] sm:text-[13px] font-bold" style={{ color: k.color }}>
               {k.label}
             </div>
-            <div className="mt-2.5 text-[28px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
+            <div className="mt-1.5 sm:mt-2.5 text-[22px] sm:text-[28px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums">
               {k.val}
             </div>
           </div>
@@ -235,11 +248,11 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
             </p>
           </div>
 
-          <div className="inline-flex rounded-full border border-white/[0.08] p-0.5 bg-white/[0.03]">
+          <div className="flex sm:inline-flex w-full sm:w-auto rounded-full border border-white/[0.08] p-0.5 bg-white/[0.03]">
             <button
               type="button"
               onClick={() => setViewMode('matrix')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+              className={`flex-1 sm:flex-initial justify-center min-h-[38px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
                 viewMode === 'matrix'
                   ? 'bg-[#B9A5FF]/20 text-[#D0C4FF] border border-[#B9A5FF]/35'
                   : 'text-[#92939E] hover:text-[#F5F5F7] border border-transparent'
@@ -251,7 +264,7 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
             <button
               type="button"
               onClick={() => setViewMode('table')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+              className={`flex-1 sm:flex-initial justify-center min-h-[38px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
                 viewMode === 'table'
                   ? 'bg-[#B9A5FF]/20 text-[#D0C4FF] border border-[#B9A5FF]/35'
                   : 'text-[#92939E] hover:text-[#F5F5F7] border border-transparent'
@@ -318,17 +331,17 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
                 return (
                   <div
                     key={d.sku}
-                    className="rounded-[20px] border border-white/[0.08] bg-white/[0.025] p-4 overflow-x-auto hover:border-[#B9A5FF]/35 transition-colors"
+                    className="rounded-[18px] sm:rounded-[20px] border border-white/[0.08] bg-white/[0.025] p-3 sm:p-4 overflow-x-auto hover:border-[#B9A5FF]/35 transition-colors"
                   >
                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs mb-3">
                       <span className="tabular-nums font-bold text-[#B9A5FF]">{d.sku}</span>
                       <span className="tabular-nums text-[#92939E]">S4 {d.codS4 || '—'}</span>
-                      <span className="font-bold text-[#F5F5F7]">{d.produto}</span>
+                      <span className="font-bold text-[#F5F5F7] break-words">{d.produto}</span>
                       <span className="text-[#92939E]">
                         {hlPal ? `${fmt(hlPal, 1)} hl/plt` : ''}
                         {d.cxPallet ? ` · ${fmt(d.cxPallet, 0)} cx/plt` : ''}
                       </span>
-                      <span className="ml-auto text-[#92939E]">
+                      <span className="w-full sm:w-auto sm:ml-auto text-[#92939E]">
                         Necessidade:{' '}
                         <strong className="tabular-nums text-[#22D3EE]">
                           {nec > 0 ? `${fmt(nec, 0)} PL` : '—'}
@@ -339,7 +352,7 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
                     <table className="w-full border-collapse text-[11.5px] tabular-nums">
                       <thead>
                         <tr>
-                          <th className="w-[1%] whitespace-nowrap" />
+                          <th className="w-[1%] whitespace-nowrap max-md:sticky max-md:left-0 max-md:z-[1] max-md:bg-[#1B1C24]" />
                           {cel.map((z) => (
                             <th
                               key={z.o.cod}
@@ -357,7 +370,7 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
                       </thead>
                       <tbody>
                         <tr>
-                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap">
+                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap max-md:sticky max-md:left-0 max-md:z-[1] max-md:bg-[#1B1C24]">
                             Estoque Inicial
                           </td>
                           {cel.map((z) => (
@@ -370,7 +383,7 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
                           ))}
                         </tr>
                         <tr>
-                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap">
+                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap max-md:sticky max-md:left-0 max-md:z-[1] max-md:bg-[#1B1C24]">
                             Fornecimento
                           </td>
                           {cel.map((z) => (
@@ -383,7 +396,7 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
                           ))}
                         </tr>
                         <tr className="font-bold">
-                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#F5F5F7] whitespace-nowrap">
+                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#F5F5F7] whitespace-nowrap max-md:sticky max-md:left-0 max-md:z-[1] max-md:bg-[#1B1C24]">
                             Estoque Liberado (hl)
                           </td>
                           {cel.map((z) => (
@@ -402,7 +415,7 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
                           ))}
                         </tr>
                         <tr className="font-bold">
-                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#F5F5F7] whitespace-nowrap">
+                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#F5F5F7] whitespace-nowrap max-md:sticky max-md:left-0 max-md:z-[1] max-md:bg-[#1B1C24]">
                             Estoque Liberado (Plts)
                           </td>
                           {cel.map((z) => (
@@ -421,7 +434,7 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
                           ))}
                         </tr>
                         <tr>
-                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap">
+                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap max-md:sticky max-md:left-0 max-md:z-[1] max-md:bg-[#1B1C24]">
                             Retido
                           </td>
                           {cel.map((z) => (
@@ -434,7 +447,7 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
                           ))}
                         </tr>
                         <tr>
-                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap">
+                          <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap max-md:sticky max-md:left-0 max-md:z-[1] max-md:bg-[#1B1C24]">
                             Trânsito
                           </td>
                           {cel.map((z) => (
@@ -449,7 +462,7 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
                         {hasProdData && (
                           <>
                             <tr>
-                              <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap">
+                              <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap max-md:sticky max-md:left-0 max-md:z-[1] max-md:bg-[#1B1C24]">
                                 Plano Produção (hl)
                               </td>
                               {cel.map((z) => {
@@ -465,7 +478,7 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
                               })}
                             </tr>
                             <tr>
-                              <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap">
+                              <td className="pr-2.5 py-1.5 text-right font-sans text-[#92939E] whitespace-nowrap max-md:sticky max-md:left-0 max-md:z-[1] max-md:bg-[#1B1C24]">
                                 Dt Produção
                               </td>
                               {cel.map((z) => {
@@ -490,8 +503,103 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
             </div>
           </div>
         ) : (
-          <div className="overflow-x-auto max-h-[600px]">
-            <table className="glass-table">
+          <>
+            <MobileViewToggle mode={mobileTableView} onChange={setMobileTableView} />
+
+            {/* Mobile Card List (< 768px) */}
+            <div className={mobileTableView === 'cards' ? 'md:hidden space-y-2.5' : 'hidden'}>
+              {mobilePageData.slice.map((x, idx) => (
+                <article
+                  key={`${x.sku}-${x.codOrigem}-${idx}`}
+                  className="rounded-[16px] border border-white/[0.08] bg-white/[0.025] p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#92939E]">
+                        <span className="tabular-nums font-bold text-[#B9A5FF]">{x.sku}</span>
+                        <span>·</span>
+                        <span className="tabular-nums">S4 {x.codS4 || '—'}</span>
+                        <span>·</span>
+                        <span className="text-[#F5F5F7]">
+                          {x.fabrica} ({x.codOrigem})
+                        </span>
+                      </div>
+                      <h3 className="text-[13.5px] font-bold text-[#F5F5F7] leading-snug mt-0.5 break-words">
+                        {x.produto}
+                      </h3>
+                    </div>
+                    <span
+                      className={`${
+                        x.puxada === 'DENTRO' ? 'status-pill g' : 'status-pill n'
+                      } shrink-0`}
+                    >
+                      {x.puxada}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06] text-xs">
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Disp. (HL)</span>
+                      <strong
+                        className={`tabular-nums ${
+                          x.dispHl < 0 ? 'text-[#FF8FA3]' : 'text-[#F5F5F7]'
+                        }`}
+                      >
+                        {x.semPainel ? '—' : fmt(x.dispHl, 1)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Paletes disp.</span>
+                      <strong className="tabular-nums text-[#22D3EE]">
+                        {x.semPainel ? '—' : x.dispPal === null ? 's/ fator' : fmt(x.dispPal, 1)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Fornec. Malha</span>
+                      <strong className="tabular-nums text-[#F5F5F7]/90">
+                        {fmt(x.fornMalha, 1)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Est. Inicial</span>
+                      <strong className="tabular-nums text-[#F5F5F7]/85">
+                        {x.semPainel ? '—' : fmt(x.estLibHl, 1)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Retido</span>
+                      <strong className="tabular-nums text-[#F5F5F7]/85">
+                        {x.semPainel ? '—' : fmt(x.estRetHl, 1)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">Fornec.</span>
+                      <strong className="tabular-nums text-[#F5F5F7]/85">
+                        {x.semPainel ? '—' : fmt(x.fornHl, 1)}
+                      </strong>
+                    </div>
+                  </div>
+                </article>
+              ))}
+
+              <MobilePaginationBar
+                page={mobilePageData.page}
+                totalPages={mobilePageData.totalPages}
+                totalItems={mobilePageData.totalItems}
+                startIndex={mobilePageData.startIndex}
+                endIndex={mobilePageData.endIndex}
+                onPageChange={setMobilePage}
+              />
+            </div>
+
+            <div
+              className={
+                mobileTableView === 'cards'
+                  ? 'hidden md:block overflow-x-auto max-h-[600px]'
+                  : 'overflow-x-auto max-h-[600px]'
+              }
+            >
+              <table className="glass-table">
               <thead>
                 <tr>
                   <th className="text-left">Cód.</th>
@@ -549,6 +657,7 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </div>

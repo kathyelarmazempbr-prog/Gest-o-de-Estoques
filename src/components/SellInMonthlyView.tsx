@@ -127,20 +127,20 @@ export const SellInMonthlyView: React.FC<SellInMonthlyViewProps> = ({
         </div>
 
         {entries.length > 0 && peak && (
-          <div className="flex flex-wrap gap-3 text-xs">
-            <div className="rounded-full border border-white/[0.08] bg-white/[0.04] px-4 py-2 text-[#92939E]">
+          <div className="flex flex-wrap gap-2 sm:gap-3 text-xs">
+            <div className="w-full sm:w-auto rounded-2xl sm:rounded-full border border-white/[0.08] bg-white/[0.04] px-3.5 py-2 sm:px-4 text-[#92939E]">
               Total no período{' '}
               <strong className="ml-1 tabular-nums text-sm text-[#F5F5F7]">
                 {fmt(total)} HL
               </strong>
             </div>
-            <div className="rounded-full border border-white/[0.08] bg-white/[0.04] px-4 py-2 text-[#92939E]">
+            <div className="w-full sm:w-auto rounded-2xl sm:rounded-full border border-white/[0.08] bg-white/[0.04] px-3.5 py-2 sm:px-4 text-[#92939E]">
               Meses com movimento{' '}
               <strong className="ml-1 tabular-nums text-sm text-[#B9A5FF]">
                 {entries.length}
               </strong>
             </div>
-            <div className="rounded-full border border-[#B9A5FF]/35 bg-[#B9A5FF]/[0.12] px-4 py-2 text-[#D0C4FF]">
+            <div className="w-full sm:w-auto rounded-2xl sm:rounded-full border border-[#B9A5FF]/35 bg-[#B9A5FF]/[0.12] px-3.5 py-2 sm:px-4 text-[#D0C4FF]">
               Maior mês{' '}
               <strong className="ml-1 tabular-nums text-sm text-[#65DDA5]">
                 {fmt(peak[1])} HL ·{' '}
@@ -158,9 +158,9 @@ export const SellInMonthlyView: React.FC<SellInMonthlyViewProps> = ({
             Nenhum volume encontrado para a(s) fábrica(s) e filtros selecionados.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-[20px] border border-white/[0.08] bg-white/[0.025] p-5">
+          <div className="overflow-x-auto rounded-[20px] border border-white/[0.08] bg-white/[0.025] p-3.5 sm:p-5">
             <div
-              className="flex items-end gap-5 min-h-[290px] min-w-max px-2"
+              className="flex items-end gap-3 sm:gap-5 min-h-[240px] sm:min-h-[290px] min-w-max px-1 sm:px-2"
               role="img"
               aria-label="Gráfico de barras da hectolitragem mensal"
             >
@@ -175,12 +175,12 @@ export const SellInMonthlyView: React.FC<SellInMonthlyViewProps> = ({
                   <div
                     key={key}
                     title={`${label}: ${fmt(value)} HL`}
-                    className="w-20 flex flex-col items-center gap-2"
+                    className="w-14 sm:w-20 flex flex-col items-center gap-2"
                   >
-                    <div className="text-xs tabular-nums font-bold text-[#F5F5F7]">
+                    <div className="text-[11px] sm:text-xs tabular-nums font-bold text-[#F5F5F7]">
                       {fmt(value, 0)}
                     </div>
-                    <div className="h-56 w-11 flex items-end justify-center border-b border-white/[0.08]">
+                    <div className="h-44 sm:h-56 w-9 sm:w-11 flex items-end justify-center border-b border-white/[0.08]">
                       <div
                         className="w-full rounded-t-[8px] transition-all"
                         style={{
@@ -191,7 +191,7 @@ export const SellInMonthlyView: React.FC<SellInMonthlyViewProps> = ({
                         }}
                       />
                     </div>
-                    <div className="text-xs text-[#92939E] capitalize">{label}</div>
+                    <div className="text-[11px] sm:text-xs text-[#92939E] capitalize">{label}</div>
                   </div>
                 );
               })}
