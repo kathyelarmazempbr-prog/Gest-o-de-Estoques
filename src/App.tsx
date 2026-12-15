@@ -206,6 +206,7 @@ export default function App() {
   });
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [syncingWorkspace, setSyncingWorkspace] = useState(false);
+  const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
   const [hasRemoteUpdate, setHasRemoteUpdate] = useState(false);
   const [workspaceMeta, setWorkspaceMeta] = useState<WorkspaceMeta>({
     versionId: '',
@@ -316,30 +317,23 @@ export default function App() {
         savedRefsMeta: snap.savedRefsMeta || { lista: null, cad0111: null },
       });
 
-      const editorRole = userRole === 'editor' || userRole === 'admin';
-      if (editorRole) {
-        const nextLista = snap.savedRefs?.lista ?? null;
-        const nextCad = snap.savedRefs?.cad0111 ?? null;
-        setSavedRefs({ lista: nextLista, cad0111: nextCad });
-        setHecto(
-          Object.keys(snap.hecto || {}).length
-            ? snap.hecto
-            : nextCad?.rows.length
-            ? parseHectoRows(nextCad.rows)
-            : {}
-        );
-        setLista(
-          Object.keys(snap.lista || {}).length
-            ? snap.lista
-            : nextLista?.rows.length
-            ? parseListaRows(nextLista.rows)
-            : {}
-        );
-      } else {
-        setSavedRefs({ lista: null, cad0111: null });
-        setHecto(snap.hecto || {});
-        setLista(snap.lista || {});
-      }
+      const nextLista = snap.savedRefs?.lista ?? null;
+      const nextCad = snap.savedRefs?.cad0111 ?? null;
+      setSavedRefs({ lista: nextLista, cad0111: nextCad });
+      setHecto(
+        Object.keys(snap.hecto || {}).length
+          ? snap.hecto
+          : nextCad?.rows.length
+          ? parseHectoRows(nextCad.rows)
+          : {}
+      );
+      setLista(
+        Object.keys(snap.lista || {}).length
+          ? snap.lista
+          : nextLista?.rows.length
+          ? parseListaRows(nextLista.rows)
+          : {}
+      );
     },
     []
   );
@@ -347,15 +341,20 @@ export default function App() {
   const loadSharedWorkspace = useCallback(
     async (user: UserProfile, notifyOnRefresh = false) => {
       setSyncingWorkspace(true);
+      setWorkspaceLoadError(null);
       try {
         const snap = await fetchWorkspaceFromFirestore(user.role);
         applyWorkspaceSnapshot(snap, user.role);
+        setWorkspaceLoadError(null);
         if (notifyOnRefresh) {
           showToast('Painel sincronizado com o banco de dados.');
         }
       } catch (e) {
+        console.error('Erro ao sincronizar base de dados compartilhada:', e);
+        const errMsg = formatFirebaseErrorForUi(e, 'Erro ao carregar dados do Firebase.');
+        setWorkspaceLoadError(errMsg);
         if (notifyOnRefresh) {
-          showToast(formatFirebaseErrorForUi(e, 'Erro ao carregar dados do Firebase.'));
+          showToast(errMsg);
         }
       } finally {
         setSyncingWorkspace(false);
@@ -444,7 +443,7 @@ export default function App() {
       if (!summary) return;
       const remoteVersion = summary.versionId || summary.updatedAt;
       const localVersion = currentVersionIdRef.current || workspaceUpdatedAtRef.current;
-      if (remoteVersion && localVersion && remoteVersion !== localVersion) {
+      if (remoteVersion && remoteVersion !== localVersion) {
         if (!isSyncingRef.current) {
           void loadSharedWorkspace(currentUser, false);
         }
@@ -1696,18 +1695,42 @@ export default function App() {
           )}
         </div>
 
-        {section === 'estoque-central' && (
-          <StockCentralView
-            dados={skus}
-            filters={stockFilters}
-            onFiltersChange={setStockFilters}
-            onClearFilters={() => setStockFilters(EMPTY_STOCK_FILTERS)}
-            filterOptions={stockFilterOptions}
-            onOpenImport={() => setImportOpen(true)}
-            onLoadDemo={handleLoadDemo}
-            canEdit={canEdit}
-          />
-        )}
+        {syncingWorkspace && !skus.length && !notes.length && !toosBaseRows.length ? (
+          <div className="glass-card flex flex-col items-center justify-center p-12 text-center my-6 min-h-[320px]">
+            <RefreshCw className="w-9 h-9 text-[#B9A5FF] animate-spin mb-3.5" />
+            <h3 className="text-base font-bold text-[#F5F5F7]">Sincronizando com a base central...</h3>
+            <p className="text-xs text-[#92939E] mt-1 max-w-sm">
+              Carregando os dados operacionais compartilhados do Firebase Firestore para todos os usuários.
+            </p>
+          </div>
+        ) : workspaceLoadError && !skus.length && !notes.length && !toosBaseRows.length ? (
+          <div className="glass-card border-[#FF8FA3]/30 bg-[#FF8FA3]/[0.05] flex flex-col items-center justify-center p-8 text-center my-6 min-h-[320px]">
+            <AlertTriangle className="w-9 h-9 text-[#FF8FA3] mb-3.5" />
+            <h3 className="text-base font-bold text-[#FF8FA3]">Falha na conexão com o banco de dados</h3>
+            <p className="text-xs text-[#F5F5F7]/80 mt-1 max-w-md">{workspaceLoadError}</p>
+            <button
+              type="button"
+              onClick={() => void loadSharedWorkspace(currentUser, true)}
+              className="bt bt-pri mt-4"
+            >
+              <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+              Tentar carregar novamente
+            </button>
+          </div>
+        ) : (
+          <>
+            {section === 'estoque-central' && (
+              <StockCentralView
+                dados={skus}
+                filters={stockFilters}
+                onFiltersChange={setStockFilters}
+                onClearFilters={() => setStockFilters(EMPTY_STOCK_FILTERS)}
+                filterOptions={stockFilterOptions}
+                onOpenImport={() => setImportOpen(true)}
+                onLoadDemo={handleLoadDemo}
+                canEdit={canEdit}
+              />
+            )}
 
         {section === 'estoque-custo' && (
           <StockCostView
@@ -1800,19 +1823,21 @@ export default function App() {
           />
         )}
 
-        {section === 'sellin-metas' && (
-          <SellInMetasView
-            notes={notes}
-            hecto={hecto}
-            lista={lista}
-            metas={metas}
-            onSaveMeta={handleSaveMeta}
-            onDuplicateMeta={handleDuplicateMeta}
-            onDeleteMeta={handleDeleteMeta}
-            onImportMetas={handleImportMetas}
-            onNotify={(msg) => showToast(msg)}
-            canEdit={canEdit}
-          />
+            {section === 'sellin-metas' && (
+              <SellInMetasView
+                notes={notes}
+                hecto={hecto}
+                lista={lista}
+                metas={metas}
+                onSaveMeta={handleSaveMeta}
+                onDuplicateMeta={handleDuplicateMeta}
+                onDeleteMeta={handleDeleteMeta}
+                onImportMetas={handleImportMetas}
+                onNotify={(msg) => showToast(msg)}
+                canEdit={canEdit}
+              />
+            )}
+          </>
         )}
       </main>
 

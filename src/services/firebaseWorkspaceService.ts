@@ -224,13 +224,12 @@ export async function fetchSummaryDoc(): Promise<SummaryDocData | null> {
   }
 }
 
-export async function fetchWorkspaceFromFirestore(role: UserRole): Promise<WorkspaceSnapshot> {
+export async function fetchWorkspaceFromFirestore(_role?: UserRole): Promise<WorkspaceSnapshot> {
   const summary = await fetchSummaryDoc();
   if (!summary || !summary.updatedAt) {
     return emptyWorkspaceSnapshot('empty');
   }
 
-  const canSeeRefs = role === 'editor' || role === 'admin';
   let docsMap = new Map<string, Record<string, unknown>>();
   try {
     const q = query(collection(db, SECTIONS_COL), limit(1200));
@@ -294,37 +293,35 @@ export async function fetchWorkspaceFromFirestore(role: UserRole): Promise<Works
 
   let savedLista: SavedReferenceReport | null = null;
   let savedCad: SavedReferenceReport | null = null;
-  if (canSeeRefs) {
-    const readSavedRef = (
-      kind: SavedReferenceKind,
-      metaKey: string,
-      prefix: string,
-      count: number
-    ): SavedReferenceReport | null => {
-      const meta = docsMap.get(metaKey)?.data as Partial<SavedRefSummary> | undefined;
-      if (!meta || typeof meta.fileName !== 'string') return null;
-      const rows = readChunks<Record<string, unknown>>(prefix, count);
-      return {
-        kind,
-        fileName: meta.fileName,
-        updatedAt: String(meta.updatedAt || ''),
-        rowCount: Number(meta.rowCount ?? rows.length),
-        rows,
-      };
+  const readSavedRef = (
+    kind: SavedReferenceKind,
+    metaKey: string,
+    prefix: string,
+    count: number
+  ): SavedReferenceReport | null => {
+    const meta = docsMap.get(metaKey)?.data as Partial<SavedRefSummary> | undefined;
+    if (!meta || typeof meta.fileName !== 'string') return null;
+    const rows = readChunks<Record<string, unknown>>(prefix, count);
+    return {
+      kind,
+      fileName: meta.fileName,
+      updatedAt: String(meta.updatedAt || ''),
+      rowCount: Number(meta.rowCount ?? rows.length),
+      rows,
     };
-    savedLista = readSavedRef(
-      'lista',
-      'saved_ref_lista_meta',
-      'saved_ref_lista',
-      summary.chunkCounts.refLista
-    );
-    savedCad = readSavedRef(
-      'cad0111',
-      'saved_ref_cad0111_meta',
-      'saved_ref_cad0111',
-      summary.chunkCounts.refCad0111
-    );
-  }
+  };
+  savedLista = readSavedRef(
+    'lista',
+    'saved_ref_lista_meta',
+    'saved_ref_lista',
+    summary.chunkCounts.refLista
+  );
+  savedCad = readSavedRef(
+    'cad0111',
+    'saved_ref_cad0111_meta',
+    'saved_ref_cad0111',
+    summary.chunkCounts.refCad0111
+  );
 
   return {
     versionId: summary.versionId,
@@ -341,7 +338,7 @@ export async function fetchWorkspaceFromFirestore(role: UserRole): Promise<Works
     lista,
     noteFiles: summary.noteFiles,
     metas,
-    savedRefs: canSeeRefs ? { lista: savedLista, cad0111: savedCad } : undefined,
+    savedRefs: { lista: savedLista, cad0111: savedCad },
     savedRefsMeta: summary.savedRefsMeta,
     isDemo: summary.isDemo,
     updatedAt: summary.updatedAt,
@@ -539,7 +536,7 @@ export async function saveWorkspaceToFirestore(
           ref: doc(db, SECTIONS_COL, 'saved_ref_lista_meta'),
           data: {
             kind: 'saved_ref_lista_meta',
-            editorOnly: true,
+            editorOnly: false,
             data: sanitizeForFirestore(summarizeRef(refLista)),
             updatedAt: nowIso,
           },
@@ -551,7 +548,7 @@ export async function saveWorkspaceToFirestore(
           refLista.rows,
           REF_ROWS_CHUNK_SIZE,
           prevCounts.refLista,
-          true,
+          false,
           nowIso
         );
       } else {
@@ -563,7 +560,7 @@ export async function saveWorkspaceToFirestore(
           [],
           REF_ROWS_CHUNK_SIZE,
           prevCounts.refLista,
-          true,
+          false,
           nowIso
         );
       }
@@ -577,7 +574,7 @@ export async function saveWorkspaceToFirestore(
           ref: doc(db, SECTIONS_COL, 'saved_ref_cad0111_meta'),
           data: {
             kind: 'saved_ref_cad0111_meta',
-            editorOnly: true,
+            editorOnly: false,
             data: sanitizeForFirestore(summarizeRef(refCad)),
             updatedAt: nowIso,
           },
@@ -589,7 +586,7 @@ export async function saveWorkspaceToFirestore(
           refCad.rows,
           REF_ROWS_CHUNK_SIZE,
           prevCounts.refCad0111,
-          true,
+          false,
           nowIso
         );
       } else {
@@ -601,7 +598,7 @@ export async function saveWorkspaceToFirestore(
           [],
           REF_ROWS_CHUNK_SIZE,
           prevCounts.refCad0111,
-          true,
+          false,
           nowIso
         );
       }

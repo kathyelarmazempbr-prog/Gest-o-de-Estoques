@@ -122,14 +122,16 @@ service cloud.firestore {
 
     // Shared workspace summary metadata (read and written by authenticated authorized users)
     match /workspace/{docId} {
-      allow get, list: if isSignedIn() && isValidId(docId);
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if isSignedIn();
       allow create, update: if isSignedIn() && isValidId(docId) && isValidSummaryPayload(incoming());
       allow delete: if isSignedIn() && isValidId(docId);
     }
 
     // Chunked workspace datasets (read and written by authenticated authorized users)
     match /workspace_sections/{sectionId} {
-      allow get, list: if isSignedIn() && isValidId(sectionId);
+      allow get: if isSignedIn() && isValidId(sectionId);
+      allow list: if isSignedIn();
       allow create, update: if isSignedIn() && isValidId(sectionId) && isValidSectionPayload(incoming());
       allow delete: if isSignedIn() && isValidId(sectionId);
     }
