@@ -7,6 +7,7 @@ import {
   limit,
   onSnapshot,
   query,
+  setDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -48,6 +49,8 @@ interface ChunkCounts {
   notes: number;
   refLista: number;
   refCad0111: number;
+  hectoCount: number;
+  listaCount: number;
 }
 
 import {
@@ -82,6 +85,8 @@ const EMPTY_COUNTS: ChunkCounts = {
   notes: 0,
   refLista: 0,
   refCad0111: 0,
+  hectoCount: 0,
+  listaCount: 0,
 };
 
 const EMPTY_FABRICA: FabricaProcessed = {
@@ -153,7 +158,12 @@ async function commitBatchedOps(ops: PendingOp[]): Promise<void> {
         batch.delete(op.ref);
       }
     }
-    await batch.commit();
+    try {
+      await batch.commit();
+    } catch (err) {
+      const errPath = slice[0]?.ref.path ?? SECTIONS_COL;
+      handleFirestoreError(err, OperationType.WRITE, errPath);
+    }
   }
 }
 
@@ -265,11 +275,19 @@ export async function fetchWorkspaceFromFirestore(role: UserRole): Promise<Works
   const toosDemOverrides = toosOvDoc?.overrides ?? {};
 
   const notes = readChunks<NoteRecord>('sellin_notes', summary.chunkCounts.notes);
-  const sellInRefsDoc = docsMap.get('sellin_refs')?.data as
-    | { hecto?: Record<string, HectoEntry>; lista?: Record<string, ListaEntry> }
-    | undefined;
-  const hecto = sellInRefsDoc?.hecto ?? {};
-  const lista = sellInRefsDoc?.lista ?? {};
+  const hectoRaw = readChunks<{ key: string } & HectoEntry>('sellin_hecto', summary.chunkCounts.hectoCount ?? 0);
+  const hecto: Record<string, HectoEntry> = {};
+  for (const item of hectoRaw) {
+    const { key, ...rest } = item;
+    hecto[key] = rest;
+  }
+
+  const listaRaw = readChunks<{ key: string } & ListaEntry>('sellin_lista', summary.chunkCounts.listaCount ?? 0);
+  const lista: Record<string, ListaEntry> = {};
+  for (const item of listaRaw) {
+    const { key, ...rest } = item;
+    lista[key] = rest;
+  }
 
   const metasDoc = docsMap.get('metas');
   const metas = Array.isArray(metasDoc?.items) ? (metasDoc.items as SellInMeta[]) : [];
@@ -447,29 +465,42 @@ export async function saveWorkspaceToFirestore(
     );
   }
 
-  if (patch.hecto !== undefined || patch.lista !== undefined) {
-    let curHecto = patch.hecto;
-    let curLista = patch.lista;
-    if (curHecto === undefined || curLista === undefined) {
-      try {
-        const curDoc = await getDoc(doc(db, SECTIONS_COL, 'sellin_refs'));
-        const curData = curDoc.exists()
-          ? (curDoc.data()?.data as { hecto?: Record<string, HectoEntry>; lista?: Record<string, ListaEntry> })
-          : undefined;
-        curHecto = curHecto ?? curData?.hecto ?? {};
-        curLista = curLista ?? curData?.lista ?? {};
-      } catch {
-        curHecto = curHecto ?? {};
-        curLista = curLista ?? {};
-      }
-    }
+  if (patch.hecto !== undefined) {
+    const hectoEntries = Object.entries(patch.hecto).map(([k, v]) => ({ key: k, ...v }));
+    nextCounts.hectoCount = appendChunkedWriteOps(
+      ops,
+      'sellin_hecto',
+      'sellin_hecto',
+      hectoEntries,
+      150,
+      prevCounts.hectoCount,
+      false,
+      nowIso
+    );
+  }
+
+  if (patch.lista !== undefined) {
+    const listaEntries = Object.entries(patch.lista).map(([k, v]) => ({ key: k, ...v }));
+    nextCounts.listaCount = appendChunkedWriteOps(
+      ops,
+      'sellin_lista',
+      'sellin_lista',
+      listaEntries,
+      150,
+      prevCounts.listaCount,
+      false,
+      nowIso
+    );
+  }
+
+  // Preserve lightweight metadata stub in sellin_refs without heavy data payload
+  if (patch.hecto !== undefined || patch.lista !== undefined || patch.notes !== undefined) {
     ops.push({
       type: 'set',
       ref: doc(db, SECTIONS_COL, 'sellin_refs'),
       data: {
         kind: 'sellin_refs',
         editorOnly: false,
-        data: sanitizeForFirestore({ hecto: curHecto, lista: curLista }),
         updatedAt: nowIso,
       },
     });
@@ -603,14 +634,13 @@ export async function saveWorkspaceToFirestore(
     updatedByMatricula: actorMat,
   };
 
-  ops.push({
-    type: 'set',
-    ref: doc(db, 'workspace', 'summary'),
-    data: nextSummary as unknown as Record<string, unknown>,
-  });
+  await commitBatchedOps(ops);
 
   try {
-    await commitBatchedOps(ops);
+    await setDoc(
+      doc(db, 'workspace', 'summary'),
+      nextSummary as unknown as Record<string, unknown>
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, SUMMARY_DOC_PATH);
   }

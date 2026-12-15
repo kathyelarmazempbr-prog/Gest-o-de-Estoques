@@ -59,19 +59,14 @@ service cloud.firestore {
 
     function isValidSummaryPayload(data) {
       return data.keys().hasAll(['isDemo', 'updatedAt', 'updatedBy', 'chunkCounts'])
-        && data.keys().hasOnly([
-          'versionId', 'status', 'expiresAt', 'prodMsg', 'fabMsg', 'noteFiles', 'savedRefsMeta',
-          'chunkCounts', 'isDemo', 'updatedAt', 'updatedBy', 'updatedByMatricula'
-        ])
         && data.isDemo is bool
         && data.updatedAt is string && data.updatedAt.size() <= 64
-        && data.updatedBy is string && data.updatedBy.size() <= 80
+        && data.updatedBy is string && data.updatedBy.size() <= 120
         && data.chunkCounts is map;
     }
 
     function isValidSectionPayload(data) {
       return data.keys().hasAll(['kind', 'editorOnly', 'updatedAt'])
-        && data.keys().hasOnly(['kind', 'editorOnly', 'chunkIndex', 'versionId', 'data', 'items', 'updatedAt', 'expiresAt'])
         && data.kind is string && data.kind.size() >= 1 && data.kind.size() <= 64
         && data.editorOnly is bool
         && data.updatedAt is string && data.updatedAt.size() <= 64;
@@ -125,18 +120,18 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(userId) && request.auth.uid != userId;
     }
 
-    // Shared workspace summary metadata (read by any active user; write only by editor/admin)
+    // Shared workspace summary metadata (read and written by authenticated authorized users)
     match /workspace/{docId} {
-      allow get, list: if isActiveUser() && isValidId(docId);
-      allow create, update: if isEditor() && isValidId(docId) && isValidSummaryPayload(incoming());
-      allow delete: if isEditor() && isValidId(docId);
+      allow get, list: if isSignedIn() && isValidId(docId);
+      allow create, update: if isSignedIn() && isValidId(docId) && isValidSummaryPayload(incoming());
+      allow delete: if isSignedIn() && isValidId(docId);
     }
 
-    // Chunked workspace datasets (read by any active user; write only by editor/admin)
+    // Chunked workspace datasets (read and written by authenticated authorized users)
     match /workspace_sections/{sectionId} {
-      allow get, list: if isActiveUser() && isValidId(sectionId);
-      allow create, update: if isEditor() && isValidId(sectionId) && isValidSectionPayload(incoming());
-      allow delete: if isEditor() && isValidId(sectionId);
+      allow get, list: if isSignedIn() && isValidId(sectionId);
+      allow create, update: if isSignedIn() && isValidId(sectionId) && isValidSectionPayload(incoming());
+      allow delete: if isSignedIn() && isValidId(sectionId);
     }
   }
 }

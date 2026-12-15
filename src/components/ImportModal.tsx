@@ -288,12 +288,35 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     }
   };
 
+  const [busyAll, setBusyAll] = useState(false);
+  const [allError, setAllError] = useState<string | null>(null);
+
+  const hasAnyPending = canProcessStock || sellInPendingCount > 0;
+
   const handleRunSellIn = async () => {
     setBusySellIn(true);
     try {
       await onProcessSellIn();
     } finally {
       setBusySellIn(false);
+    }
+  };
+
+  const handleProcessAllAndFinish = async () => {
+    setBusyAll(true);
+    setAllError(null);
+    try {
+      if (canProcessStock) {
+        await onProcessStock();
+      }
+      if (sellInPendingCount > 0) {
+        await onProcessSellIn();
+      }
+      onClose();
+    } catch (err) {
+      setAllError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyAll(false);
     }
   };
 
@@ -616,9 +639,35 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             </button>
           </div>
 
-          <button type="button" onClick={onClose} className="bt bt-pri">
-            Concluir
-          </button>
+          <div className="flex items-center gap-2">
+            {allError && (
+              <span className="text-xs text-[#FF8FA3] font-semibold mr-2">{allError}</span>
+            )}
+            {hasAnyPending ? (
+              <button
+                type="button"
+                onClick={handleProcessAllAndFinish}
+                disabled={busyAll || busyStock || busySellIn}
+                className="bt bt-pri bg-gradient-to-r from-[#8B5CF6] via-[#7C3AED] to-[#6366F1] font-bold text-white shadow-lg hover:brightness-110 active:scale-[0.98] transition-all px-4 py-2"
+              >
+                {busyAll ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin mr-1.5 inline" />
+                    Processando relatórios...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-3.5 h-3.5 mr-1.5 inline" />
+                    IMPORTAR TODOS OS RELATÓRIOS E CONCLUIR
+                  </>
+                )}
+              </button>
+            ) : (
+              <button type="button" onClick={onClose} className="bt bt-pri">
+                Concluir
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </dialog>
