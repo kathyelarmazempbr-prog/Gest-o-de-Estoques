@@ -11,8 +11,6 @@ import {
   Menu,
   PackagePlus,
   RefreshCw,
-  ShieldCheck,
-  Sparkles,
   Target,
   Trash2,
   TrendingUp,
@@ -23,15 +21,18 @@ import {
 import { PAU_BRASIL_LOGO } from './assets/pauBrasilLogo';
 import {
   AuthStatusResponse,
+  DailyReportKind,
+  DailyReportsMetaMap,
   FabricaProcessed,
   HectoEntry,
   ListaEntry,
   NoteFileMeta,
   NoteRecord,
   ProductionEntry,
+  SavedDailyReportPayload,
+  SavedDailyReportsData,
   SavedReferenceKind,
   SavedReferenceReport,
-  SavedRefSummary,
   SectionId,
   SellInMeta,
   SkuItem,
@@ -41,7 +42,6 @@ import {
   UserRole,
   WorkspaceMeta,
   WorkspaceSnapshot,
-  WorkspaceStatus,
 } from './types/dashboard';
 import { acharColuna, cnCategory, dataBR, diasUteisAteHoje, fmt } from './utils/formatters';
 import {
@@ -63,9 +63,13 @@ import {
   readTransitoRows,
   rowsFromWorkbook,
 } from './utils/excelIo';
-import { buildDemoDataset } from './utils/demoData';
 import { extractCad0111Rows, extractListaProdutosRows } from './utils/referenceStorage';
 import { processToosData } from './utils/toosProcessor';
+import {
+  ALL_DAILY_REPORT_KINDS,
+  removeSellInFileEntry,
+  REQUIRED_DAILY_KINDS,
+} from './utils/incrementalImport';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, formatFirebaseErrorForUi } from './firebase';
 import {
@@ -75,12 +79,12 @@ import {
 } from './services/firebaseAuthService';
 import {
   clearDailyWorkspaceInFirestore,
+  fetchDailyReportsFromFirestore,
   fetchWorkspaceFromFirestore,
   getWorkspaceTtlRemaining,
-  isWorkspaceExpired,
   saveWorkspaceToFirestore,
+  SaveWorkspacePatch,
   subscribeToWorkspaceSummary,
-  SummaryDocData,
 } from './services/firebaseWorkspaceService';
 import { AuthGateView } from './components/AuthGateView';
 import { ImportFilesState, ImportModal } from './components/ImportModal';
@@ -216,6 +220,7 @@ export default function App() {
     updatedBy: '',
     updatedByMatricula: '',
     savedRefsMeta: { lista: null, cad0111: null },
+    dailyReportsMeta: {},
   });
 
   const [ttlInfo, setTtlInfo] = useState<{
@@ -267,6 +272,8 @@ export default function App() {
     lista: SavedReferenceReport | null;
     cad0111: SavedReferenceReport | null;
   }>({ lista: null, cad0111: null });
+  const [dailyReportsMeta, setDailyReportsMeta] = useState<DailyReportsMetaMap>({});
+  const dailyReportsCacheRef = useRef<SavedDailyReportsData>({});
   const [isDemo, setIsDemo] = useState(false);
   const isDemoRef = useRef(false);
 
@@ -290,8 +297,35 @@ export default function App() {
 
   const toosSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Real-time 24-hour TTL expiration: clears daily operational panels automatically while preserving permanent Base Fixa and Metas
+  useEffect(() => {
+    if (!workspaceMeta.expiresAt || !ttlInfo.isExpired) return;
+    if (workspaceMeta.status === 'expired') return;
+    dailyReportsCacheRef.current = {};
+    lastDailyStockRef.current = null;
+    lastToosInputsRef.current = null;
+    isDemoRef.current = false;
+    setIsDemo(false);
+    setSkus([]);
+    setFabrica(EMPTY_FABRICA);
+    setProdMap({});
+    setProdMsg('');
+    setToosBaseRows([]);
+    setNotes([]);
+    setNoteFiles([]);
+    setDailyReportsMeta({});
+    setWorkspaceMeta((prev) => ({
+      ...prev,
+      status: 'expired',
+      dailyReportsMeta: {},
+    }));
+  }, [ttlInfo.isExpired, workspaceMeta.expiresAt, workspaceMeta.status]);
+
   const applyWorkspaceSnapshot = useCallback(
-    (snap: WorkspaceSnapshot, userRole: UserRole) => {
+    (snap: WorkspaceSnapshot, _userRole: UserRole) => {
+      dailyReportsCacheRef.current = {};
+      lastDailyStockRef.current = null;
+      lastToosInputsRef.current = null;
       setSkus(snap.skus || []);
       setFabrica(snap.fabrica?.dadosFab ? snap.fabrica : EMPTY_FABRICA);
       setProdMap(snap.prodMap || {});
@@ -310,6 +344,7 @@ export default function App() {
       isDemoRef.current = demoFlag;
       setIsDemo(demoFlag);
       setHasRemoteUpdate(false);
+      setDailyReportsMeta(snap.dailyReportsMeta || {});
       setWorkspaceMeta({
         versionId: snap.versionId || '',
         updatedAt: snap.updatedAt || '',
@@ -318,6 +353,7 @@ export default function App() {
         updatedBy: snap.updatedBy || '',
         updatedByMatricula: '',
         savedRefsMeta: snap.savedRefsMeta || { lista: null, cad0111: null },
+        dailyReportsMeta: snap.dailyReportsMeta || {},
       });
 
       const nextLista = snap.savedRefs?.lista ?? null;
@@ -456,12 +492,13 @@ export default function App() {
   }, [currentUser?.id, loadSharedWorkspace]);
 
   const syncToServer = useCallback(
-    async (patch: Partial<WorkspaceSnapshot>) => {
+    async (patch: SaveWorkspacePatch) => {
       if (!currentUser || !canEdit) return null;
       isSyncingRef.current = true;
       try {
         const saved = await saveWorkspaceToFirestore(patch, currentUser);
         setHasRemoteUpdate(false);
+        setDailyReportsMeta(saved.dailyReportsMeta);
         setWorkspaceMeta({
           versionId: saved.versionId,
           status: saved.status,
@@ -470,6 +507,7 @@ export default function App() {
           updatedBy: saved.updatedBy,
           updatedByMatricula: saved.updatedByMatricula,
           savedRefsMeta: saved.savedRefsMeta,
+          dailyReportsMeta: saved.dailyReportsMeta,
         });
         return saved;
       } finally {
@@ -479,6 +517,23 @@ export default function App() {
       }
     },
     [currentUser, canEdit]
+  );
+
+  const ensureDailyReportsLoaded = useCallback(
+    async (kinds: DailyReportKind[] = ALL_DAILY_REPORT_KINDS): Promise<SavedDailyReportsData> => {
+      const missing = kinds.filter(
+        (k) => Boolean(dailyReportsMeta[k]) && dailyReportsCacheRef.current[k] === undefined
+      );
+      if (missing.length > 0) {
+        const fetched = await fetchDailyReportsFromFirestore(missing);
+        dailyReportsCacheRef.current = {
+          ...dailyReportsCacheRef.current,
+          ...fetched,
+        };
+      }
+      return dailyReportsCacheRef.current;
+    },
+    [dailyReportsMeta]
   );
 
   // Import Modal Files & Status
@@ -626,7 +681,135 @@ export default function App() {
     showToast(`${label} removida do banco de dados.`);
   };
 
-  // Handlers: Process Stock (+ TOOS automatically)
+  // Helper to compute stock + factory + producao + TOOS from merged raw daily inputs
+  const computeAndPublishDailyFromInputs = async (params: {
+    merged: SavedDailyReportsData;
+    patchToSave: SavedDailyReportsData;
+    produtos: Record<string, unknown>[];
+    cadProdutos: Record<string, unknown>[];
+  }): Promise<{ skuCount: number; toosCount: number }> => {
+    const { merged, patchToSave, produtos, cadProdutos } = params;
+    const est = merged.estoque;
+    const ven = merged.vendas;
+    const sai = merged.saida;
+    const tra = merged.transito;
+    if (!est?.rows || !ven?.rows || !sai?.rows || !tra?.rows) {
+      throw new Error(
+        'Os 4 relatórios diários (02.05.02, 03.05.09, Saída e Trânsito) precisam estar salvos ou selecionados.'
+      );
+    }
+
+    const entregaDiaMap = new Map<string, number>(
+      Object.entries(est.entregaDiaObj || {})
+    );
+    const custoRaw = merged.custo?.custoRaw;
+    const malhaRows = merged.malha?.rows;
+    const cddRows = merged.cdd?.rows;
+    const demandaRows = merged.demanda?.rows;
+    const producaoRows = merged.producao?.rows;
+    const diasUteis = diasUteisAteHoje();
+
+    const processedSkus = processStockData({
+      produtos,
+      estoque: est.rows,
+      vendas: ven.rows,
+      saida: sai.rows,
+      transito: tra.rows,
+      cadProdutos,
+      entregaDiaMap,
+      custoRaw,
+      diasUteis,
+    });
+
+    const computedToos = processToosData({
+      lista: produtos,
+      cad0111: cadProdutos,
+      estoque: est.rows,
+      saida: sai.rows,
+      demanda: demandaRows,
+    });
+
+    lastDailyStockRef.current = {
+      estoque: est.rows,
+      vendas: ven.rows,
+      saida: sai.rows,
+      transito: tra.rows,
+      entregaDiaMap,
+      custoRaw,
+      malha: malhaRows,
+      cdd: cddRows,
+      demanda: demandaRows,
+    };
+    lastToosInputsRef.current = {
+      estoque: est.rows,
+      saida: sai.rows,
+      demanda: demandaRows,
+    };
+
+    const nextHecto = parseHectoRows(cadProdutos);
+    const nextLista = parseListaRows(produtos);
+
+    let processedFab = EMPTY_FABRICA;
+    if (malhaRows && cddRows) {
+      processedFab = processFabricaData(processedSkus, malhaRows, cddRows);
+    } else {
+      processedFab = {
+        ...EMPTY_FABRICA,
+        fabMsg:
+          'Selecione os arquivos Malha da semana e Painel CDD e processe novamente.',
+      };
+    }
+
+    let nextProdMap: Record<string, ProductionEntry[]> = {};
+    let nextProdMsg = '';
+    if (producaoRows) {
+      const res = processProducaoData(producaoRows);
+      nextProdMap = res.prodMap;
+      nextProdMsg = res.prodMsg;
+    }
+
+    const wasDemo = isDemoRef.current;
+
+    setStockStatus({
+      text: 'Gravando dados centralizados no Firebase Firestore...',
+      type: 'idle',
+    });
+
+    await syncToServer({
+      skus: processedSkus,
+      fabrica: processedFab,
+      prodMap: nextProdMap,
+      prodMsg: nextProdMsg,
+      toosBaseRows: computedToos,
+      ...(wasDemo ? { notes: [], noteFiles: [] } : {}),
+      hecto: nextHecto,
+      lista: nextLista,
+      dailyReports: patchToSave,
+      isDemo: false,
+    });
+
+    dailyReportsCacheRef.current = {
+      ...dailyReportsCacheRef.current,
+      ...patchToSave,
+    };
+    if (wasDemo) {
+      setNotes([]);
+      setNoteFiles([]);
+    }
+    isDemoRef.current = false;
+    setIsDemo(false);
+    setHecto(nextHecto);
+    setLista(nextLista);
+    setSkus(processedSkus);
+    setFabrica(processedFab);
+    setProdMap(nextProdMap);
+    setProdMsg(nextProdMsg);
+    setToosBaseRows(computedToos);
+
+    return { skuCount: processedSkus.length, toosCount: computedToos.length };
+  };
+
+  // Handlers: Process Stock (+ TOOS automatically) incrementally using newly selected + already saved daily reports
   const handleProcessStock = async (): Promise<boolean> => {
     if (!canEdit) return false;
     try {
@@ -650,133 +833,93 @@ export default function App() {
         throw new Error('Importe Lista de produto e 01.11 na seção de base fixa.');
       }
 
-      if (!fileEstoque || !fileVendas || !fileSaida || !fileTransito) {
-        throw new Error('Os 4 relatórios diários (02.05.02, 03.05.09, Saída e Trânsito) precisam ser selecionados.');
+      const hasEst = Boolean(fileEstoque || dailyReportsMeta.estoque);
+      const hasVen = Boolean(fileVendas || dailyReportsMeta.vendas);
+      const hasSai = Boolean(fileSaida || dailyReportsMeta.saida);
+      const hasTra = Boolean(fileTransito || dailyReportsMeta.transito);
+
+      if (!hasEst || !hasVen || !hasSai || !hasTra) {
+        throw new Error(
+          'Os 4 relatórios diários (02.05.02, 03.05.09, Saída e Trânsito) precisam estar salvos ou selecionados.'
+        );
       }
 
-      const [estObj, venObj, saiObj, transitoRows, demObj] = await Promise.all([
-        readSpreadsheetFile(fileEstoque),
-        readSpreadsheetFile(fileVendas),
-        readSpreadsheetFile(fileSaida),
-        readTransitoRows(fileTransito),
-        fileDemanda ? readSpreadsheetFile(fileDemanda) : Promise.resolve(null),
+      const nowIso = new Date().toISOString();
+      const patchToSave: SavedDailyReportsData = {};
+
+      const parseStandard = async (
+        kind: DailyReportKind,
+        file: File | null,
+        reader?: (f: File) => Promise<Record<string, unknown>[]>
+      ) => {
+        if (!file) return;
+        const rows = reader ? await reader(file) : rowsFromWorkbook(await readSpreadsheetFile(file));
+        const payload: SavedDailyReportPayload = {
+          kind,
+          fileName: file.name,
+          updatedAt: nowIso,
+          rowCount: rows.length,
+          rows,
+        };
+        if (kind === 'estoque') {
+          const ecod = rows[0] ? acharColuna(rows[0], ['Produto', 'Cod', 'COD']) : null;
+          const entregaDiaMap = ecod
+            ? await readEntregaDiaFromFile(file, ecod)
+            : new Map<string, number>();
+          payload.entregaDiaObj = Object.fromEntries(entregaDiaMap.entries());
+        }
+        patchToSave[kind] = payload;
+      };
+
+      await Promise.all([
+        parseStandard('estoque', fileEstoque),
+        parseStandard('vendas', fileVendas),
+        parseStandard('saida', fileSaida),
+        parseStandard('transito', fileTransito, readTransitoRows),
+        parseStandard('malha', fileMalha),
+        parseStandard('cdd', fileCDD),
+        parseStandard('producao', fileProducao),
+        parseStandard('demanda', fileDemanda),
+        (async () => {
+          if (!fileCusto) return;
+          const custoRaw = await readRawRowsFromFile(fileCusto);
+          patchToSave.custo = {
+            kind: 'custo',
+            fileName: fileCusto.name,
+            updatedAt: nowIso,
+            rowCount: custoRaw.length,
+            custoRaw,
+          };
+        })(),
       ]);
 
-      const estoque = rowsFromWorkbook(estObj);
-      const vendas = rowsFromWorkbook(venObj);
-      const saida = rowsFromWorkbook(saiObj);
-      const demandaRows = demObj ? rowsFromWorkbook(demObj) : undefined;
+      const neededFromFirestore = ALL_DAILY_REPORT_KINDS.filter(
+        (k) => patchToSave[k] === undefined && Boolean(dailyReportsMeta[k])
+      );
+      const savedCache = await ensureDailyReportsLoaded(neededFromFirestore);
+      const merged: SavedDailyReportsData = {
+        ...savedCache,
+        ...patchToSave,
+      };
 
-      const ecod = estoque[0] ? acharColuna(estoque[0], ['Produto', 'Cod', 'COD']) : null;
-      const entregaDiaMap = ecod
-        ? await readEntregaDiaFromFile(fileEstoque, ecod)
-        : new Map<string, number>();
-
-      const custoRaw = fileCusto ? await readRawRowsFromFile(fileCusto) : undefined;
-      const diasUteis = diasUteisAteHoje();
-
-      const processedSkus = processStockData({
+      const { skuCount, toosCount } = await computeAndPublishDailyFromInputs({
+        merged,
+        patchToSave,
         produtos,
-        estoque,
-        vendas,
-        saida,
-        transito: transitoRows,
         cadProdutos,
-        entregaDiaMap,
-        custoRaw,
-        diasUteis,
       });
 
-      const computedToos = processToosData({
-        lista: produtos,
-        cad0111: cadProdutos,
-        estoque,
-        saida,
-        demanda: demandaRows,
-      });
-
-      const malhaRows = fileMalha ? rowsFromWorkbook(await readSpreadsheetFile(fileMalha)) : undefined;
-      const cddRows = fileCDD ? rowsFromWorkbook(await readSpreadsheetFile(fileCDD)) : undefined;
-
-      lastDailyStockRef.current = {
-        estoque,
-        vendas,
-        saida,
-        transito: transitoRows,
-        entregaDiaMap,
-        custoRaw,
-        malha: malhaRows,
-        cdd: cddRows,
-        demanda: demandaRows,
-      };
-      lastToosInputsRef.current = {
-        estoque,
-        saida,
-        demanda: demandaRows,
-      };
-
-      const nextHecto = parseHectoRows(cadProdutos);
-      const nextLista = parseListaRows(produtos);
-
-      let processedFab = EMPTY_FABRICA;
-      if (malhaRows && cddRows) {
-        processedFab = processFabricaData(processedSkus, malhaRows, cddRows);
-      } else {
-        processedFab = {
-          ...EMPTY_FABRICA,
-          fabMsg:
-            'Selecione os arquivos Malha da semana e Painel CDD e processe novamente.',
-        };
-      }
-
-      let nextProdMap: Record<string, ProductionEntry[]> = {};
-      let nextProdMsg = '';
-      if (fileProducao) {
-        const pObj = await readSpreadsheetFile(fileProducao);
-        const res = processProducaoData(rowsFromWorkbook(pObj));
-        nextProdMap = res.prodMap;
-        nextProdMsg = res.prodMsg;
-      }
-
-      const wasDemo = isDemoRef.current;
+      setFiles((prev) => ({
+        ...EMPTY_FILES,
+        sellInNotes: prev.sellInNotes,
+      }));
 
       setStockStatus({
-        text: 'Gravando dados centralizados no Firebase Firestore...',
-        type: 'idle',
-      });
-
-      await syncToServer({
-        skus: processedSkus,
-        fabrica: processedFab,
-        prodMap: nextProdMap,
-        prodMsg: nextProdMsg,
-        toosBaseRows: computedToos,
-        ...(wasDemo ? { notes: [], noteFiles: [] } : {}),
-        hecto: nextHecto,
-        lista: nextLista,
-        isDemo: false,
-      });
-
-      if (wasDemo) {
-        setNotes([]);
-        setNoteFiles([]);
-      }
-      isDemoRef.current = false;
-      setIsDemo(false);
-      setHecto(nextHecto);
-      setLista(nextLista);
-      setSkus(processedSkus);
-      setFabrica(processedFab);
-      setProdMap(nextProdMap);
-      setProdMsg(nextProdMsg);
-      setToosBaseRows(computedToos);
-
-      setStockStatus({
-        text: `Atualizado no Firebase: ${processedSkus.length} SKUs ativos · ${computedToos.length} itens TOOS.`,
+        text: `Atualizado no Firebase: ${skuCount} SKUs ativos · ${toosCount} itens TOOS (válido por 24h).`,
         type: 'ok',
       });
       showToast(
-        `Estoque (${processedSkus.length} SKUs) e TOOS (${computedToos.length} itens) gravados no Firebase para todos os usuários.`
+        `Estoque (${skuCount} SKUs) e TOOS (${toosCount} itens) salvos no Firebase por 24h.`
       );
       return true;
     } catch (e) {
@@ -799,32 +942,75 @@ export default function App() {
       if (!produtos.length || !cadProdutos.length) {
         throw new Error('Importe Lista de produto e 01.11 na seção de base fixa.');
       }
-      if (!fileEstoque || !fileSaida) {
+      if (!(fileEstoque || dailyReportsMeta.estoque) || !(fileSaida || dailyReportsMeta.saida)) {
         throw new Error('Selecione 02.05.02 e Saída do Dia para calcular o TOOS.');
       }
 
-      const [estObj, saiObj, demObj] = await Promise.all([
-        readSpreadsheetFile(fileEstoque),
-        readSpreadsheetFile(fileSaida),
-        fileDemanda ? readSpreadsheetFile(fileDemanda) : Promise.resolve(null),
-      ]);
+      const nowIso = new Date().toISOString();
+      const patchToSave: SavedDailyReportsData = {};
 
-      const estoque = rowsFromWorkbook(estObj);
-      const saida = rowsFromWorkbook(saiObj);
-      const demandaRows = demObj ? rowsFromWorkbook(demObj) : undefined;
+      if (fileEstoque) {
+        const rows = rowsFromWorkbook(await readSpreadsheetFile(fileEstoque));
+        const ecod = rows[0] ? acharColuna(rows[0], ['Produto', 'Cod', 'COD']) : null;
+        const entregaDiaMap = ecod
+          ? await readEntregaDiaFromFile(fileEstoque, ecod)
+          : new Map<string, number>();
+        patchToSave.estoque = {
+          kind: 'estoque',
+          fileName: fileEstoque.name,
+          updatedAt: nowIso,
+          rowCount: rows.length,
+          rows,
+          entregaDiaObj: Object.fromEntries(entregaDiaMap.entries()),
+        };
+      }
+      if (fileSaida) {
+        const rows = rowsFromWorkbook(await readSpreadsheetFile(fileSaida));
+        patchToSave.saida = {
+          kind: 'saida',
+          fileName: fileSaida.name,
+          updatedAt: nowIso,
+          rowCount: rows.length,
+          rows,
+        };
+      }
+      if (fileDemanda) {
+        const rows = rowsFromWorkbook(await readSpreadsheetFile(fileDemanda));
+        patchToSave.demanda = {
+          kind: 'demanda',
+          fileName: fileDemanda.name,
+          updatedAt: nowIso,
+          rowCount: rows.length,
+          rows,
+        };
+      }
+
+      const toosKinds: DailyReportKind[] = ['estoque', 'saida', 'demanda'];
+      const needed = toosKinds.filter(
+        (k) => patchToSave[k] === undefined && Boolean(dailyReportsMeta[k])
+      );
+      const savedCache = await ensureDailyReportsLoaded(needed);
+      const merged: SavedDailyReportsData = {
+        ...savedCache,
+        ...patchToSave,
+      };
+
+      const estRows = merged.estoque?.rows || [];
+      const saiRows = merged.saida?.rows || [];
+      const demRows = merged.demanda?.rows;
 
       const computedToos = processToosData({
         lista: produtos,
         cad0111: cadProdutos,
-        estoque,
-        saida,
-        demanda: demandaRows,
+        estoque: estRows,
+        saida: saiRows,
+        demanda: demRows,
       });
 
       lastToosInputsRef.current = {
-        estoque,
-        saida,
-        demanda: demandaRows,
+        estoque: estRows,
+        saida: saiRows,
+        demanda: demRows,
       };
 
       const wasDemo = isDemoRef.current;
@@ -845,9 +1031,14 @@ export default function App() {
             }
           : {}),
         toosBaseRows: computedToos,
+        dailyReports: patchToSave,
         isDemo: false,
       });
 
+      dailyReportsCacheRef.current = {
+        ...dailyReportsCacheRef.current,
+        ...patchToSave,
+      };
       if (wasDemo) {
         setSkus([]);
         setFabrica(EMPTY_FABRICA);
@@ -858,9 +1049,15 @@ export default function App() {
       isDemoRef.current = false;
       setIsDemo(false);
       setToosBaseRows(computedToos);
+      setFiles((prev) => ({
+        ...prev,
+        fileEstoque: null,
+        fileSaida: null,
+        fileDemanda: null,
+      }));
 
       setStockStatus({
-        text: `TOOS atualizado no Firebase: ${computedToos.length} itens calculados.`,
+        text: `TOOS atualizado no Firebase: ${computedToos.length} itens calculados (válido por 24h).`,
         type: 'ok',
       });
       showToast(`Ressuprimento TOOS gravado no Firebase: ${computedToos.length} produtos.`);
@@ -870,6 +1067,111 @@ export default function App() {
       setStockStatus({ text: `Erro: ${msg}`, type: 'err' });
       showToast(`Falha na gravação do TOOS no Firestore: ${msg}`);
       return false;
+    }
+  };
+
+  // Remove a single saved daily or complementary report from Firestore and recalculate affected views
+  const handleRemoveDailyReport = async (kind: DailyReportKind) => {
+    if (!canEdit) return;
+    try {
+      const fileInputMap: Record<DailyReportKind, keyof ImportFilesState> = {
+        estoque: 'fileEstoque',
+        vendas: 'fileVendas',
+        saida: 'fileSaida',
+        transito: 'fileTransito',
+        custo: 'fileCusto',
+        malha: 'fileMalha',
+        cdd: 'fileCDD',
+        producao: 'fileProducao',
+        demanda: 'fileDemanda',
+      };
+      setFiles((prev) => ({ ...prev, [fileInputMap[kind]]: null }));
+
+      const needed = ALL_DAILY_REPORT_KINDS.filter(
+        (k) => k !== kind && Boolean(dailyReportsMeta[k])
+      );
+      const savedCache = await ensureDailyReportsLoaded(needed);
+      const merged: SavedDailyReportsData = {
+        ...savedCache,
+        [kind]: null,
+      };
+      dailyReportsCacheRef.current = merged;
+
+      const produtos = savedRefs.lista?.rows || [];
+      const cadProdutos = savedRefs.cad0111?.rows || [];
+      const hasAll4 = REQUIRED_DAILY_KINDS.every((k) => Boolean(merged[k]?.rows?.length));
+
+      if (hasAll4 && produtos.length && cadProdutos.length) {
+        const { skuCount, toosCount } = await computeAndPublishDailyFromInputs({
+          merged,
+          patchToSave: { [kind]: null },
+          produtos,
+          cadProdutos,
+        });
+        setStockStatus({
+          text: `Relatório removido e painel recalculado: ${skuCount} SKUs · ${toosCount} itens TOOS.`,
+          type: 'ok',
+        });
+        showToast('Relatório opcional removido e painéis recalculados.');
+        return;
+      }
+
+      const patch: SaveWorkspacePatch = {
+        dailyReports: { [kind]: null },
+        isDemo: false,
+      };
+
+      if (REQUIRED_DAILY_KINDS.includes(kind)) {
+        patch.skus = [];
+        patch.fabrica = EMPTY_FABRICA;
+        if (kind === 'estoque' || kind === 'saida') {
+          patch.toosBaseRows = [];
+        }
+        lastDailyStockRef.current = null;
+        if (kind === 'estoque' || kind === 'saida') {
+          lastToosInputsRef.current = null;
+        }
+      } else if (kind === 'malha' || kind === 'cdd') {
+        patch.fabrica = EMPTY_FABRICA;
+      } else if (kind === 'producao') {
+        patch.prodMap = {};
+        patch.prodMsg = '';
+      }
+
+      if (
+        (kind === 'demanda' || !REQUIRED_DAILY_KINDS.includes(kind)) &&
+        merged.estoque?.rows?.length &&
+        merged.saida?.rows?.length &&
+        produtos.length &&
+        cadProdutos.length
+      ) {
+        const recomputedToos = processToosData({
+          lista: produtos,
+          cad0111: cadProdutos,
+          estoque: merged.estoque.rows,
+          saida: merged.saida.rows,
+          demanda: merged.demanda?.rows,
+        });
+        patch.toosBaseRows = recomputedToos;
+        setToosBaseRows(recomputedToos);
+      }
+
+      await syncToServer(patch);
+      if (patch.skus) setSkus(patch.skus);
+      if (patch.fabrica) setFabrica(patch.fabrica);
+      if (patch.prodMap) setProdMap(patch.prodMap);
+      if (patch.prodMsg !== undefined) setProdMsg(patch.prodMsg);
+      if (patch.toosBaseRows) setToosBaseRows(patch.toosBaseRows);
+
+      setStockStatus({
+        text: 'Relatório removido. Envie apenas o arquivo substituto para atualizar o painel.',
+        type: 'idle',
+      });
+      showToast('Relatório removido do banco de dados.');
+    } catch (e) {
+      const msg = formatFirebaseErrorForUi(e, e instanceof Error ? e.message : String(e));
+      setStockStatus({ text: `Erro ao remover: ${msg}`, type: 'err' });
+      showToast(msg);
     }
   };
 
@@ -907,13 +1209,13 @@ export default function App() {
         if (kind !== 'n') {
           throw new Error(`${f.name}: não reconhecido como relatório 03.02.37.`);
         }
-        const parsed = parseNoteRows(rows);
-        newNotes.push(...parsed);
         const cleanName =
           f.name
             .replace(/\.[^.]+$/, '')
             .replace(/^03[._-]?02[._-]?37[\s_-]*/i, '')
             .trim() || f.name;
+        const parsed = parseNoteRows(rows).map((n) => ({ ...n, sourceFile: cleanName }));
+        newNotes.push(...parsed);
         newFilesMeta.push({ name: cleanName, count: parsed.length });
         okCount++;
       } catch (e) {
@@ -928,7 +1230,7 @@ export default function App() {
 
     if (newNotes.length) {
       setSellInStatus({
-        text: 'Gravando linhas Sell-In no Firebase Firestore...',
+        text: 'Gravando linhas Sell-In no Firebase Firestore (validade de 24h)...',
         type: 'idle',
       });
 
@@ -988,53 +1290,36 @@ export default function App() {
         text: `Processado: ${okCount} arquivo(s) · ${existingNotesCount + newNotes.length} linhas de notas.`,
         type: 'ok',
       });
-      showToast(`Sell-In publicado com ${existingNotesCount + newNotes.length} linhas.`);
+      showToast(`Sell-In publicado com ${existingNotesCount + newNotes.length} linhas (24h).`);
       return true;
     }
   };
 
-  // Load Demo Dataset (keeps saved real reference files untouched)
-  const handleLoadDemo = () => {
+  const handleRemoveSellInFile = async (index: number) => {
     if (!canEdit) return;
-    const demo = buildDemoDataset();
-    const nextMetas = metas.length ? metas : demo.metas;
-    const nextNoteFiles = [{ name: 'Demo 03.02.37 (4 meses)', count: demo.notes.length }];
-    lastDailyStockRef.current = null;
-    lastToosInputsRef.current = null;
-    isDemoRef.current = true;
-    setIsDemo(true);
-    setSkus(demo.skus);
-    setFabrica(demo.fabrica);
-    setProdMap(demo.prodMap);
-    setProdMsg('');
-    setToosBaseRows(demo.toosRows);
-    setNotes(demo.notes);
-    setHecto(demo.hecto);
-    setLista(demo.lista);
-    setNoteFiles(nextNoteFiles);
-    setMetas(nextMetas);
-    setStockStatus({
-      text: `Dados de exemplo carregados (${demo.skus.length} SKUs ativos).`,
-      type: 'ok',
-    });
-    setSellInStatus({
-      text: `Dados de exemplo carregados (${demo.notes.length} linhas).`,
-      type: 'ok',
-    });
-    void syncToServer({
-      skus: demo.skus,
-      fabrica: demo.fabrica,
-      prodMap: demo.prodMap,
-      prodMsg: '',
-      toosBaseRows: demo.toosRows,
-      notes: demo.notes,
-      hecto: demo.hecto,
-      lista: demo.lista,
-      noteFiles: nextNoteFiles,
-      metas: nextMetas,
-      isDemo: true,
-    });
-    showToast('Dados de exemplo carregados e publicados.');
+    const { notes: nextNotes, noteFiles: nextFiles } = removeSellInFileEntry(
+      notes,
+      noteFiles,
+      index
+    );
+    try {
+      await syncToServer({
+        notes: nextNotes,
+        noteFiles: nextFiles,
+        isDemo: false,
+      });
+      setNotes(nextNotes);
+      setNoteFiles(nextFiles);
+      setSellInStatus({
+        text: nextFiles.length
+          ? `${nextFiles.length} arquivo(s) · ${nextNotes.length} linhas de notas.`
+          : 'Notas removidas. Base fixa (01.11/Lista) mantida.',
+        type: 'idle',
+      });
+      showToast('Arquivo 03.02.37 removido.');
+    } catch (e) {
+      showToast(formatFirebaseErrorForUi(e, 'Erro ao remover arquivo Sell-In.'));
+    }
   };
 
   // Clear Daily Data (preserves saved Lista de produto, 01.11, and Metas)
@@ -1052,11 +1337,16 @@ export default function App() {
       isDemo,
       lastDaily: lastDailyStockRef.current,
       lastToos: lastToosInputsRef.current,
+      dailyCache: { ...dailyReportsCacheRef.current },
+      dailyMeta: { ...dailyReportsMeta },
     };
     const nextHecto = savedRefs.cad0111?.rows.length ? parseHectoRows(savedRefs.cad0111.rows) : {};
     const nextLista = savedRefs.lista?.rows.length ? parseListaRows(savedRefs.lista.rows) : {};
+    dailyReportsCacheRef.current = {};
     lastDailyStockRef.current = null;
     lastToosInputsRef.current = null;
+    isDemoRef.current = false;
+    setDailyReportsMeta({});
     setIsDemo(false);
     setSkus([]);
     setFabrica(EMPTY_FABRICA);
@@ -1084,6 +1374,7 @@ export default function App() {
       void clearDailyWorkspaceInFirestore(currentUser, nextHecto, nextLista)
         .then((saved) => {
           setHasRemoteUpdate(false);
+          setDailyReportsMeta(saved.dailyReportsMeta);
           setWorkspaceMeta({
             versionId: saved.versionId,
             status: saved.status,
@@ -1092,6 +1383,7 @@ export default function App() {
             updatedBy: saved.updatedBy,
             updatedByMatricula: saved.updatedByMatricula,
             savedRefsMeta: saved.savedRefsMeta,
+            dailyReportsMeta: saved.dailyReportsMeta,
           });
         })
         .catch((e) => {
@@ -1100,8 +1392,11 @@ export default function App() {
     }
 
     showToast('Relatórios diários limpos (base fixa e metas mantidas).', () => {
+      dailyReportsCacheRef.current = snap.dailyCache;
       lastDailyStockRef.current = snap.lastDaily;
       lastToosInputsRef.current = snap.lastToos;
+      isDemoRef.current = snap.isDemo;
+      setDailyReportsMeta(snap.dailyMeta);
       setIsDemo(snap.isDemo);
       setSkus(snap.skus);
       setFabrica(snap.fabrica);
@@ -1120,6 +1415,7 @@ export default function App() {
         hecto: snap.hecto,
         lista: snap.lista,
         noteFiles: snap.noteFiles,
+        dailyReports: snap.dailyCache,
         isDemo: snap.isDemo,
       });
     });
@@ -1207,6 +1503,8 @@ export default function App() {
     setHecto({});
     setLista({});
     setSavedRefs({ lista: null, cad0111: null });
+    setDailyReportsMeta({});
+    dailyReportsCacheRef.current = {};
     void checkBootstrapStatus().then(setAuthStatus).catch(() => {});
   };
 
@@ -1375,7 +1673,7 @@ export default function App() {
           className="w-32 h-auto block"
         />
         <div className="font-bold text-[15px] leading-[1.2] text-[#F5F5F7]">
-          Estoque &amp; Sell-In
+          Revenda Guarabira
         </div>
       </div>
 
@@ -1558,19 +1856,30 @@ export default function App() {
             <Menu className="w-4 h-4" />
           </button>
 
-          {/* Permanent Shared Database Status Pill */}
-          {workspaceMeta.status === 'active' || hasData ? (
+          {/* Shared Database + 24h TTL Status Pill */}
+          {workspaceMeta.status === 'expired' ? (
+            <span
+              className="status-pill a gap-1.5 py-1 px-2.5 font-semibold shrink-0"
+              title="Os relatórios diários expiraram após 24h. Base fixa (Lista e 01.11) e Metas foram preservadas."
+            >
+              <Clock className="w-3 h-3 text-[#FFBE78]" />
+              <span>BASE EXPIRADA (24H)</span>
+            </span>
+          ) : workspaceMeta.status === 'active' || hasData ? (
             <span
               className="status-pill g gap-1.5 py-1 px-2.5 font-semibold shrink-0"
-              title="Base centralizada compartilhada permanentemente no Firestore"
+              title="Base centralizada compartilhada no Firestore (válida por 24h ou até nova atualização/exclusão)"
             >
               <span className="w-2 h-2 rounded-full bg-[#65DDA5]" />
-              <span>BASE COMPARTILHADA (ONLINE)</span>
+              <span>
+                BASE ATIVA
+                {ttlInfo.text && ttlInfo.text !== '–' ? ` · expira em ${ttlInfo.text}` : ''}
+              </span>
             </span>
           ) : (
             <span
               className="status-pill n gap-1.5 py-1 px-2.5 font-normal shrink-0"
-              title="Aguardando importação de relatórios pelo administrador"
+              title="Aguardando importação de relatórios"
             >
               <span className="w-2 h-2 rounded-full bg-[#92939E]/60" />
               <span>BASE VAZIA</span>
@@ -1621,30 +1930,8 @@ export default function App() {
               </span>
             </button>
 
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => setUsersModalOpen(true)}
-                className="bt"
-                title="Gerenciar usuários e permissões"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#B9A5FF]" />
-                <span className="hidden md:inline">Gerenciar usuários</span>
-              </button>
-            )}
-
             {canEdit && (
               <>
-                <button
-                  type="button"
-                  onClick={handleLoadDemo}
-                  className="bt"
-                  title="Carregar conjunto de demonstração"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#B9A5FF]" />
-                  <span>Carregar demo</span>
-                </button>
-
                 <button
                   type="button"
                   onClick={handleClearAll}
@@ -1740,7 +2027,6 @@ export default function App() {
                 onClearFilters={() => setStockFilters(EMPTY_STOCK_FILTERS)}
                 filterOptions={stockFilterOptions}
                 onOpenImport={() => setImportOpen(true)}
-                onLoadDemo={handleLoadDemo}
                 canEdit={canEdit}
               />
             )}
@@ -1795,7 +2081,6 @@ export default function App() {
               showToast('Demandas digitadas manualmente foram limpas.');
             }}
             onOpenImport={() => setImportOpen(true)}
-            onLoadDemo={handleLoadDemo}
             canEdit={canEdit}
           />
         )}
@@ -1814,7 +2099,6 @@ export default function App() {
             }
             onClearProductFilters={() => setSellInPF(EMPTY_SELLIN_PF)}
             onOpenImport={() => setImportOpen(true)}
-            onLoadDemo={handleLoadDemo}
             canEdit={canEdit}
           />
         )}
@@ -1862,12 +2146,16 @@ export default function App() {
           files={files}
           onUpdateFiles={setFiles}
           savedRefs={savedRefs}
+          dailyReportsMeta={dailyReportsMeta}
+          ttlText={ttlInfo.text}
+          workspaceStatus={workspaceMeta.status}
           onPickReferenceFile={handlePickReferenceFile}
           onRemoveReference={handleRemoveReference}
+          onRemoveDailyReport={handleRemoveDailyReport}
+          onRemoveSellInFile={handleRemoveSellInFile}
           onProcessStock={handleProcessStock}
           onProcessToosOnly={handleProcessToosOnly}
           onProcessSellIn={handleProcessSellIn}
-          onLoadDemo={handleLoadDemo}
           onClearAll={handleClearAll}
           stockStatus={stockStatus}
           sellInStatus={{ ...sellInStatus, noteFiles }}

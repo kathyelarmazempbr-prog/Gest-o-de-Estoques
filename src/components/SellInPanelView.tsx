@@ -6,7 +6,6 @@ import {
   Download,
   FileSpreadsheet,
   Search,
-  Sparkles,
 } from 'lucide-react';
 import {
   EnrichedNote,
@@ -37,7 +36,6 @@ interface SellInPanelViewProps {
   onProductFilterChange: (dim: SellInProductDimKey, next: string[]) => void;
   onClearProductFilters: () => void;
   onOpenImport: () => void;
-  onLoadDemo: () => void;
   canEdit?: boolean;
 }
 
@@ -59,7 +57,6 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
   onProductFilterChange,
   onClearProductFilters,
   onOpenImport,
-  onLoadDemo,
   canEdit = true,
 }) => {
   const [selYears, setSelYears] = useState<string[]>([]);
@@ -215,17 +212,13 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
         <h2 className="text-lg font-bold text-[#F5F5F7]">Nenhum relatório 03.02.37 carregado</h2>
         <p className="text-sm text-[#92939E] max-w-md mx-auto mt-1.5 mb-6">
           {canEdit
-            ? 'Importe os relatórios de Sell-In (03.02.37, 01.11 e Lista de produto) ou carregue os dados de exemplo para analisar volumes em HL, origens e metas.'
+            ? 'Importe os relatórios de Sell-In (03.02.37, 01.11 e Lista de produto) para analisar volumes em HL, origens e metas.'
             : 'Nenhuma nota 03.02.37 publicada ainda. Aguarde atualização por um perfil Atualizador ou Administrador.'}
         </p>
         {canEdit && (
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button type="button" onClick={onOpenImport} className="bt bt-pri h-9 px-5">
               Importar relatórios
-            </button>
-            <button type="button" onClick={onLoadDemo} className="bt h-9 px-5">
-              <Sparkles className="w-4 h-4 text-[#B9A5FF]" />
-              <span>Carregar dados de exemplo</span>
             </button>
           </div>
         )}

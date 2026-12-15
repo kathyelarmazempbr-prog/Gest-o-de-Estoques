@@ -11,7 +11,6 @@ interface ToosViewProps {
   onDemandChange: (cod: number, val: string) => void;
   onClearDemands: () => void;
   onOpenImport: () => void;
-  onLoadDemo: () => void;
   canEdit?: boolean;
 }
 
@@ -29,7 +28,6 @@ export const ToosView: React.FC<ToosViewProps> = ({
   onDemandChange,
   onClearDemands,
   onOpenImport,
-  onLoadDemo,
   canEdit = true,
 }) => {
   const [busca, setBusca] = useState('');
@@ -150,9 +148,6 @@ export const ToosView: React.FC<ToosViewProps> = ({
           <div className="flex flex-wrap justify-center gap-3">
             <button type="button" onClick={onOpenImport} className="bt bt-pri h-9 px-5">
               Importar relatórios
-            </button>
-            <button type="button" onClick={onLoadDemo} className="bt h-9 px-5">
-              Carregar dados de exemplo
             </button>
           </div>
         )}

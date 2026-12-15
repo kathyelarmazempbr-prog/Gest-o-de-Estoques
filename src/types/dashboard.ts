@@ -108,6 +108,7 @@ export interface NoteRecord {
   un: string;
   q: number;
   v: number;
+  sourceFile?: string;
 }
 
 export interface NoteFileMeta {
@@ -257,6 +258,38 @@ export interface SavedRefSummary {
   rowCount: number;
 }
 
+export type DailyReportKind =
+  | 'estoque'
+  | 'vendas'
+  | 'saida'
+  | 'transito'
+  | 'custo'
+  | 'malha'
+  | 'cdd'
+  | 'producao'
+  | 'demanda';
+
+export interface SavedDailyReportSummary {
+  kind: DailyReportKind;
+  fileName: string;
+  updatedAt: string;
+  rowCount: number;
+}
+
+export type DailyReportsMetaMap = Partial<Record<DailyReportKind, SavedDailyReportSummary | null>>;
+
+export interface SavedDailyReportPayload {
+  kind: DailyReportKind;
+  fileName: string;
+  updatedAt: string;
+  rowCount: number;
+  rows?: Record<string, unknown>[];
+  entregaDiaObj?: Record<string, number>;
+  custoRaw?: unknown[][];
+}
+
+export type SavedDailyReportsData = Partial<Record<DailyReportKind, SavedDailyReportPayload | null>>;
+
 export type WorkspaceStatus = 'active' | 'expired' | 'empty';
 
 export interface WorkspaceMeta {
@@ -270,6 +303,7 @@ export interface WorkspaceMeta {
     lista: SavedRefSummary | null;
     cad0111: SavedRefSummary | null;
   };
+  dailyReportsMeta?: DailyReportsMetaMap;
 }
 
 export interface WorkspaceSnapshot {
@@ -295,6 +329,7 @@ export interface WorkspaceSnapshot {
     lista: SavedRefSummary | null;
     cad0111: SavedRefSummary | null;
   };
+  dailyReportsMeta?: DailyReportsMetaMap;
   isDemo: boolean;
   updatedAt: string;
   updatedBy: string;

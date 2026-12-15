@@ -135,5 +135,13 @@ service cloud.firestore {
       allow create, update: if isSignedIn() && isValidId(sectionId) && isValidSectionPayload(incoming());
       allow delete: if isSignedIn() && isValidId(sectionId);
     }
+
+    // Chunked daily raw report files for single-file incremental updates and 24h TTL
+    match /workspace_daily_files/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(docId) && isValidSectionPayload(incoming());
+      allow delete: if isSignedIn() && isValidId(docId);
+    }
   }
 }

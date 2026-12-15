@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Columns3, FileSpreadsheet, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowUp, Columns3, FileSpreadsheet } from 'lucide-react';
 import { SkuItem, StockFilters, StockStatus } from '../types/dashboard';
 import { fmt } from '../utils/formatters';
 import { buildStockCsv } from '../utils/stockProcessor';
@@ -20,7 +20,6 @@ interface StockCentralViewProps {
     fabrica: string[];
   };
   onOpenImport: () => void;
-  onLoadDemo: () => void;
   canEdit?: boolean;
 }
 
@@ -130,7 +129,6 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
   onClearFilters,
   filterOptions,
   onOpenImport,
-  onLoadDemo,
   canEdit = true,
 }) => {
   const [sortKey, setSortKey] = useState<SortKey>('diasEst');
@@ -206,17 +204,13 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
         <h2 className="text-lg font-bold text-[#F5F5F7]">Nenhum dado de estoque carregado</h2>
         <p className="text-sm text-[#92939E] max-w-md mx-auto mt-1.5 mb-6">
           {canEdit
-            ? 'Importe os relatórios obrigatórios de estoque (Lista de SKUs, 02.05.02, 03.05.09, Saída do Dia, Trânsito e 01.11) ou carregue o conjunto de demonstração para explorar todas as funcionalidades.'
+            ? 'Importe os relatórios obrigatórios de estoque (Lista de SKUs, 02.05.02, 03.05.09, Saída do Dia, Trânsito e 01.11) na Central de Importação.'
             : 'Nenhum relatório de estoque publicado ainda. Solicite a um perfil Atualizador ou Administrador que importe os dados.'}
         </p>
         {canEdit && (
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button type="button" onClick={onOpenImport} className="bt bt-pri h-9 px-5">
               Importar relatórios
-            </button>
-            <button type="button" onClick={onLoadDemo} className="bt h-9 px-5">
-              <Sparkles className="w-4 h-4 text-[#B9A5FF]" />
-              <span>Carregar dados de exemplo</span>
             </button>
           </div>
         )}

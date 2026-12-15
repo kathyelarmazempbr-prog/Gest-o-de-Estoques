@@ -14,6 +14,8 @@ import {
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   CddStockCell,
+  DailyReportKind,
+  DailyReportsMetaMap,
   FabricaItem,
   FabricaProcessed,
   FabricaSkuInfo,
@@ -22,6 +24,9 @@ import {
   NoteFileMeta,
   NoteRecord,
   ProductionEntry,
+  SavedDailyReportPayload,
+  SavedDailyReportSummary,
+  SavedDailyReportsData,
   SavedReferenceKind,
   SavedReferenceReport,
   SavedRefSummary,
@@ -37,9 +42,14 @@ import {
   sanitizeForFirestore,
   utf8ByteLength,
 } from '../utils/matriculaAuth';
+import {
+  ALL_DAILY_REPORT_KINDS,
+  computeNextWorkspaceExpiry,
+} from '../utils/incrementalImport';
 
 const SUMMARY_DOC_PATH = 'workspace/summary';
 const SECTIONS_COL = 'workspace_sections';
+const DAILY_FILES_COL = 'workspace_daily_files';
 
 const SKUS_CHUNK_SIZE = 600;
 const FAB_ROWS_CHUNK_SIZE = 600;
@@ -49,6 +59,7 @@ const TOOS_CHUNK_SIZE = 700;
 const NOTES_CHUNK_SIZE = 600;
 const REF_ROWS_CHUNK_SIZE = 800;
 const HECTO_LISTA_CHUNK_SIZE = 600;
+const DAILY_ROWS_CHUNK_SIZE = 700;
 const MAX_CHUNK_BYTES = 420_000;
 const MAX_BATCH_OPS = 15;
 const MAX_BATCH_BYTES = 4_000_000;
@@ -66,6 +77,8 @@ interface ChunkCounts {
   hectoCount: number;
   listaCount: number;
 }
+
+type DailyChunkCounts = Partial<Record<DailyReportKind, number>>;
 
 import {
   getWorkspaceTtlRemaining,
@@ -85,7 +98,9 @@ export interface SummaryDocData {
     lista: SavedRefSummary | null;
     cad0111: SavedRefSummary | null;
   };
+  dailyReportsMeta: DailyReportsMetaMap;
   chunkCounts: ChunkCounts;
+  dailyChunkCounts: DailyChunkCounts;
   isDemo: boolean;
   updatedAt: string;
   updatedBy: string;
@@ -133,6 +148,7 @@ export function emptyWorkspaceSnapshot(status: 'empty' | 'expired' = 'empty'): W
     metas: [],
     savedRefs: { lista: null, cad0111: null },
     savedRefsMeta: { lista: null, cad0111: null },
+    dailyReportsMeta: {},
     isDemo: false,
     updatedAt: '',
     updatedBy: '',
@@ -146,6 +162,18 @@ function summarizeRef(ref: SavedReferenceReport | null | undefined): SavedRefSum
     fileName: ref.fileName,
     updatedAt: ref.updatedAt,
     rowCount: Number(ref.rowCount || 0),
+  };
+}
+
+function summarizeDailyReport(
+  rep: SavedDailyReportPayload | null | undefined
+): SavedDailyReportSummary | null {
+  if (!rep || typeof rep.fileName !== 'string') return null;
+  return {
+    kind: rep.kind,
+    fileName: rep.fileName,
+    updatedAt: rep.updatedAt,
+    rowCount: Number(rep.rowCount || 0),
   };
 }
 
@@ -226,13 +254,14 @@ function appendChunkedWriteOps<T>(
   maxItemsPerChunk: number,
   prevChunkCount: number,
   editorOnly: boolean,
-  updatedAt: string
+  updatedAt: string,
+  colName: string = SECTIONS_COL
 ): number {
   const chunks = chunkJsonArrayByBytes(items, maxItemsPerChunk, MAX_CHUNK_BYTES);
   chunks.forEach((payloadJson, idx) => {
     ops.push({
       type: 'set',
-      ref: doc(db, SECTIONS_COL, `${prefix}_${idx}`),
+      ref: doc(db, colName, `${prefix}_${idx}`),
       data: {
         kind,
         editorOnly,
@@ -246,7 +275,7 @@ function appendChunkedWriteOps<T>(
   for (let idx = chunks.length; idx < prevChunkCount; idx++) {
     ops.push({
       type: 'delete',
-      ref: doc(db, SECTIONS_COL, `${prefix}_${idx}`),
+      ref: doc(db, colName, `${prefix}_${idx}`),
       approxBytes: 128,
     });
   }
@@ -266,7 +295,13 @@ export async function fetchSummaryDoc(): Promise<SummaryDocData | null> {
       fabMsg: typeof d.fabMsg === 'string' ? d.fabMsg : '',
       noteFiles: Array.isArray(d.noteFiles) ? d.noteFiles : [],
       savedRefsMeta: d.savedRefsMeta ?? { lista: null, cad0111: null },
+      dailyReportsMeta: (d.dailyReportsMeta && typeof d.dailyReportsMeta === 'object'
+        ? d.dailyReportsMeta
+        : {}) as DailyReportsMetaMap,
       chunkCounts: { ...EMPTY_COUNTS, ...(d.chunkCounts || {}) },
+      dailyChunkCounts: (d.dailyChunkCounts && typeof d.dailyChunkCounts === 'object'
+        ? d.dailyChunkCounts
+        : {}) as DailyChunkCounts,
       isDemo: Boolean(d.isDemo),
       updatedAt: typeof d.updatedAt === 'string' ? d.updatedAt : '',
       updatedBy: typeof d.updatedBy === 'string' ? d.updatedBy : '',
@@ -277,11 +312,109 @@ export async function fetchSummaryDoc(): Promise<SummaryDocData | null> {
   }
 }
 
+function parseSectionChunks<T>(
+  docsMap: Map<string, Record<string, unknown>>,
+  prefix: string,
+  count: number
+): T[] {
+  const out: T[] = [];
+  for (let i = 0; i < count; i++) {
+    const d = docsMap.get(`${prefix}_${i}`);
+    if (!d) continue;
+    if (typeof d.payloadJson === 'string') {
+      try {
+        const parsed = JSON.parse(d.payloadJson);
+        if (Array.isArray(parsed)) {
+          out.push(...(parsed as T[]));
+        }
+      } catch (err) {
+        console.error(`Falha ao interpretar chunk ${prefix}_${i}:`, err);
+      }
+    } else if (Array.isArray(d.items)) {
+      out.push(...(d.items as T[]));
+    }
+  }
+  return out;
+}
+
+function parseObjectPayload<T>(docData: Record<string, unknown> | undefined): T | undefined {
+  if (!docData) return undefined;
+  if (typeof docData.payloadJson === 'string') {
+    try {
+      return JSON.parse(docData.payloadJson) as T;
+    } catch {
+      return undefined;
+    }
+  }
+  return docData.data as T | undefined;
+}
+
+export async function fetchDailyReportsFromFirestore(
+  kinds?: DailyReportKind[]
+): Promise<SavedDailyReportsData> {
+  const summary = await fetchSummaryDoc();
+  if (!summary || (summary.expiresAt && isWorkspaceExpired(summary.expiresAt))) {
+    return {};
+  }
+
+  let docsMap = new Map<string, Record<string, unknown>>();
+  try {
+    const q = query(collection(db, DAILY_FILES_COL), limit(1500));
+    const snap = await getDocs(q);
+    docsMap = new Map(snap.docs.map((d) => [d.id, d.data() as Record<string, unknown>]));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, DAILY_FILES_COL);
+  }
+
+  const targetKinds = kinds && kinds.length ? kinds : ALL_DAILY_REPORT_KINDS;
+  const result: SavedDailyReportsData = {};
+
+  for (const kind of targetKinds) {
+    const meta = parseObjectPayload<{
+      kind?: DailyReportKind;
+      fileName?: string;
+      updatedAt?: string;
+      rowCount?: number;
+      entregaDiaObj?: Record<string, number>;
+    }>(docsMap.get(`daily_${kind}_meta`));
+
+    if (!meta || typeof meta.fileName !== 'string') {
+      result[kind] = null;
+      continue;
+    }
+
+    const chunkCount = Number(summary.dailyChunkCounts[kind] ?? 0);
+    if (kind === 'custo') {
+      const custoRaw = parseSectionChunks<unknown[]>(docsMap, `daily_${kind}`, chunkCount);
+      result[kind] = {
+        kind,
+        fileName: meta.fileName,
+        updatedAt: String(meta.updatedAt || ''),
+        rowCount: Number(meta.rowCount ?? custoRaw.length),
+        custoRaw,
+      };
+    } else {
+      const rows = parseSectionChunks<Record<string, unknown>>(docsMap, `daily_${kind}`, chunkCount);
+      result[kind] = {
+        kind,
+        fileName: meta.fileName,
+        updatedAt: String(meta.updatedAt || ''),
+        rowCount: Number(meta.rowCount ?? rows.length),
+        rows,
+        ...(kind === 'estoque' && meta.entregaDiaObj ? { entregaDiaObj: meta.entregaDiaObj } : {}),
+      };
+    }
+  }
+
+  return result;
+}
+
 export async function fetchWorkspaceFromFirestore(_role?: UserRole): Promise<WorkspaceSnapshot> {
   const summary = await fetchSummaryDoc();
   if (!summary || !summary.updatedAt) {
     return emptyWorkspaceSnapshot('empty');
   }
+  const expired = Boolean(summary.expiresAt && isWorkspaceExpired(summary.expiresAt));
 
   let docsMap = new Map<string, Record<string, unknown>>();
   try {
@@ -292,38 +425,105 @@ export async function fetchWorkspaceFromFirestore(_role?: UserRole): Promise<Wor
     handleFirestoreError(err, OperationType.LIST, SECTIONS_COL);
   }
 
-  const readChunks = <T>(prefix: string, count: number): T[] => {
-    const out: T[] = [];
-    for (let i = 0; i < count; i++) {
-      const d = docsMap.get(`${prefix}_${i}`);
-      if (!d) continue;
-      if (typeof d.payloadJson === 'string') {
-        try {
-          const parsed = JSON.parse(d.payloadJson);
-          if (Array.isArray(parsed)) {
-            out.push(...(parsed as T[]));
-          }
-        } catch (err) {
-          console.error(`Falha ao interpretar chunk ${prefix}_${i}:`, err);
-        }
-      } else if (Array.isArray(d.items)) {
-        out.push(...(d.items as T[]));
-      }
-    }
-    return out;
-  };
+  const readChunks = <T>(prefix: string, count: number): T[] =>
+    parseSectionChunks<T>(docsMap, prefix, count);
 
-  const readObjectPayload = <T>(docData: Record<string, unknown> | undefined): T | undefined => {
-    if (!docData) return undefined;
-    if (typeof docData.payloadJson === 'string') {
-      try {
-        return JSON.parse(docData.payloadJson) as T;
-      } catch {
-        return undefined;
-      }
+  const readObjectPayload = <T>(docData: Record<string, unknown> | undefined): T | undefined =>
+    parseObjectPayload<T>(docData);
+
+  const hectoRaw = readChunks<{ key: string } & HectoEntry>(
+    'sellin_hecto',
+    summary.chunkCounts.hectoCount ?? 0
+  );
+  const hecto: Record<string, HectoEntry> = {};
+  for (const item of hectoRaw) {
+    const { key, ...rest } = item;
+    hecto[key] = rest;
+  }
+
+  const listaRaw = readChunks<{ key: string } & ListaEntry>(
+    'sellin_lista',
+    summary.chunkCounts.listaCount ?? 0
+  );
+  const lista: Record<string, ListaEntry> = {};
+  for (const item of listaRaw) {
+    const { key, ...rest } = item;
+    lista[key] = rest;
+  }
+
+  const metasDoc = docsMap.get('metas');
+  let metas: SellInMeta[] = [];
+  if (typeof metasDoc?.payloadJson === 'string') {
+    try {
+      const parsed = JSON.parse(metasDoc.payloadJson);
+      if (Array.isArray(parsed)) metas = parsed as SellInMeta[];
+    } catch {
+      metas = [];
     }
-    return docData.data as T | undefined;
+  } else if (Array.isArray(metasDoc?.items)) {
+    metas = metasDoc.items as SellInMeta[];
+  }
+
+  const readSavedRef = (
+    kind: SavedReferenceKind,
+    metaKey: string,
+    prefix: string,
+    count: number
+  ): SavedReferenceReport | null => {
+    const meta = readObjectPayload<Partial<SavedRefSummary>>(docsMap.get(metaKey));
+    if (!meta || typeof meta.fileName !== 'string') return null;
+    const rows = readChunks<Record<string, unknown>>(prefix, count);
+    return {
+      kind,
+      fileName: meta.fileName,
+      updatedAt: String(meta.updatedAt || ''),
+      rowCount: Number(meta.rowCount ?? rows.length),
+      rows,
+    };
   };
+  const savedLista = readSavedRef(
+    'lista',
+    'saved_ref_lista_meta',
+    'saved_ref_lista',
+    summary.chunkCounts.refLista
+  );
+  const savedCad = readSavedRef(
+    'cad0111',
+    'saved_ref_cad0111_meta',
+    'saved_ref_cad0111',
+    summary.chunkCounts.refCad0111
+  );
+
+  const toosOvDoc = readObjectPayload<{ overrides?: Record<number, string> }>(
+    docsMap.get('toos_overrides')
+  );
+  const toosDemOverrides = toosOvDoc?.overrides ?? {};
+
+  // If 24-hour operational window expired, clear daily datasets while preserving permanent Base Fixa and Metas
+  if (expired) {
+    return {
+      versionId: summary.versionId,
+      expiresAt: summary.expiresAt,
+      status: 'expired',
+      skus: [],
+      fabrica: EMPTY_FABRICA,
+      prodMap: {},
+      prodMsg: '',
+      toosBaseRows: [],
+      toosDemOverrides,
+      notes: [],
+      hecto,
+      lista,
+      noteFiles: [],
+      metas,
+      savedRefs: { lista: savedLista, cad0111: savedCad },
+      savedRefsMeta: summary.savedRefsMeta,
+      dailyReportsMeta: {},
+      isDemo: false,
+      updatedAt: summary.updatedAt,
+      updatedBy: summary.updatedBy,
+    };
+  }
 
   const skus = readChunks<SkuItem>('skus', summary.chunkCounts.skus);
   const dadosFab = readChunks<FabricaItem>('fabrica_rows', summary.chunkCounts.fabRows);
@@ -372,76 +572,7 @@ export async function fetchWorkspaceFromFirestore(_role?: UserRole): Promise<Wor
   }
 
   const toosBaseRows = readChunks<ToosBaseRow>('toos_base', summary.chunkCounts.toosBase);
-  const toosOvDoc = readObjectPayload<{ overrides?: Record<number, string> }>(
-    docsMap.get('toos_overrides')
-  );
-  const toosDemOverrides = toosOvDoc?.overrides ?? {};
-
   const notes = readChunks<NoteRecord>('sellin_notes', summary.chunkCounts.notes);
-  const hectoRaw = readChunks<{ key: string } & HectoEntry>(
-    'sellin_hecto',
-    summary.chunkCounts.hectoCount ?? 0
-  );
-  const hecto: Record<string, HectoEntry> = {};
-  for (const item of hectoRaw) {
-    const { key, ...rest } = item;
-    hecto[key] = rest;
-  }
-
-  const listaRaw = readChunks<{ key: string } & ListaEntry>(
-    'sellin_lista',
-    summary.chunkCounts.listaCount ?? 0
-  );
-  const lista: Record<string, ListaEntry> = {};
-  for (const item of listaRaw) {
-    const { key, ...rest } = item;
-    lista[key] = rest;
-  }
-
-  const metasDoc = docsMap.get('metas');
-  let metas: SellInMeta[] = [];
-  if (typeof metasDoc?.payloadJson === 'string') {
-    try {
-      const parsed = JSON.parse(metasDoc.payloadJson);
-      if (Array.isArray(parsed)) metas = parsed as SellInMeta[];
-    } catch {
-      metas = [];
-    }
-  } else if (Array.isArray(metasDoc?.items)) {
-    metas = metasDoc.items as SellInMeta[];
-  }
-
-  let savedLista: SavedReferenceReport | null = null;
-  let savedCad: SavedReferenceReport | null = null;
-  const readSavedRef = (
-    kind: SavedReferenceKind,
-    metaKey: string,
-    prefix: string,
-    count: number
-  ): SavedReferenceReport | null => {
-    const meta = readObjectPayload<Partial<SavedRefSummary>>(docsMap.get(metaKey));
-    if (!meta || typeof meta.fileName !== 'string') return null;
-    const rows = readChunks<Record<string, unknown>>(prefix, count);
-    return {
-      kind,
-      fileName: meta.fileName,
-      updatedAt: String(meta.updatedAt || ''),
-      rowCount: Number(meta.rowCount ?? rows.length),
-      rows,
-    };
-  };
-  savedLista = readSavedRef(
-    'lista',
-    'saved_ref_lista_meta',
-    'saved_ref_lista',
-    summary.chunkCounts.refLista
-  );
-  savedCad = readSavedRef(
-    'cad0111',
-    'saved_ref_cad0111_meta',
-    'saved_ref_cad0111',
-    summary.chunkCounts.refCad0111
-  );
 
   return {
     versionId: summary.versionId,
@@ -460,6 +591,7 @@ export async function fetchWorkspaceFromFirestore(_role?: UserRole): Promise<Wor
     metas,
     savedRefs: { lista: savedLista, cad0111: savedCad },
     savedRefsMeta: summary.savedRefsMeta,
+    dailyReportsMeta: summary.dailyReportsMeta,
     isDemo: summary.isDemo,
     updatedAt: summary.updatedAt,
     updatedBy: summary.updatedBy,
@@ -474,10 +606,16 @@ export interface SaveWorkspaceResult {
   updatedBy: string;
   updatedByMatricula: string;
   savedRefsMeta: { lista: SavedRefSummary | null; cad0111: SavedRefSummary | null };
+  dailyReportsMeta: DailyReportsMetaMap;
 }
 
+export type SaveWorkspacePatch = Partial<WorkspaceSnapshot> & {
+  dailyReports?: SavedDailyReportsData;
+  clearDaily?: boolean;
+};
+
 export async function saveWorkspaceToFirestore(
-  patch: Partial<WorkspaceSnapshot>,
+  patch: SaveWorkspacePatch,
   actor: Pick<UserProfile, 'name' | 'matricula'>
 ): Promise<SaveWorkspaceResult> {
   const existing = await fetchSummaryDoc();
@@ -762,16 +900,105 @@ export async function saveWorkspaceToFirestore(
     }
   }
 
+  // Persist individual daily raw files in workspace_daily_files collection for single-file replacement & deletion
+  const prevDailyCounts: DailyChunkCounts = existing?.dailyChunkCounts ?? {};
+  const nextDailyCounts: DailyChunkCounts = { ...prevDailyCounts };
+  const nextDailyReportsMeta: DailyReportsMetaMap = {
+    ...(existing?.dailyReportsMeta ?? {}),
+  };
+
+  if (patch.dailyReports) {
+    for (const kind of ALL_DAILY_REPORT_KINDS) {
+      const rep = patch.dailyReports[kind];
+      if (rep === undefined) continue;
+      const prevCount = Number(prevDailyCounts[kind] ?? 0);
+
+      if (rep === null) {
+        nextDailyReportsMeta[kind] = null;
+        ops.push({
+          type: 'delete',
+          ref: doc(db, DAILY_FILES_COL, `daily_${kind}_meta`),
+          approxBytes: 128,
+        });
+        nextDailyCounts[kind] = appendChunkedWriteOps(
+          ops,
+          `daily_${kind}`,
+          `daily_${kind}`,
+          [],
+          DAILY_ROWS_CHUNK_SIZE,
+          prevCount,
+          false,
+          nowIso,
+          DAILY_FILES_COL
+        );
+      } else {
+        nextDailyReportsMeta[kind] = summarizeDailyReport(rep);
+        const metaPayload: Record<string, unknown> = {
+          kind: rep.kind,
+          fileName: rep.fileName,
+          updatedAt: rep.updatedAt,
+          rowCount: rep.rowCount,
+        };
+        if (kind === 'estoque' && rep.entregaDiaObj) {
+          metaPayload.entregaDiaObj = rep.entregaDiaObj;
+        }
+        const metaDoc = makePayloadJsonDoc(
+          `daily_${kind}_meta`,
+          false,
+          metaPayload,
+          nowIso
+        );
+        ops.push({
+          type: 'set',
+          ref: doc(db, DAILY_FILES_COL, `daily_${kind}_meta`),
+          data: metaDoc.data,
+          approxBytes: metaDoc.approxBytes,
+        });
+
+        const itemsToWrite: unknown[] =
+          kind === 'custo' ? rep.custoRaw ?? [] : rep.rows ?? [];
+        nextDailyCounts[kind] = appendChunkedWriteOps<unknown>(
+          ops,
+          `daily_${kind}`,
+          `daily_${kind}`,
+          itemsToWrite,
+          DAILY_ROWS_CHUNK_SIZE,
+          prevCount,
+          false,
+          nowIso,
+          DAILY_FILES_COL
+        );
+      }
+    }
+  }
+
   const versionId = 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
   const isDemoVal = patch.isDemo !== undefined ? patch.isDemo : existing?.isDemo ?? false;
+  const hasAnySavedDaily = ALL_DAILY_REPORT_KINDS.some((k) => Boolean(nextDailyReportsMeta[k]));
   const hasOperationalData = Boolean(
     isDemoVal ||
     nextCounts.skus > 0 ||
     nextCounts.toosBase > 0 ||
-    nextCounts.notes > 0
+    nextCounts.notes > 0 ||
+    hasAnySavedDaily
   );
-  const status: 'active' | 'expired' | 'empty' = hasOperationalData ? 'active' : 'empty';
-  const expiresAt = '';
+  const isDailyMutation = Boolean(
+    patch.clearDaily ||
+    patch.skus !== undefined ||
+    patch.fabrica !== undefined ||
+    patch.prodMap !== undefined ||
+    patch.toosBaseRows !== undefined ||
+    patch.notes !== undefined ||
+    patch.noteFiles !== undefined ||
+    patch.dailyReports !== undefined ||
+    patch.isDemo === true
+  );
+  const { status, expiresAt } = computeNextWorkspaceExpiry({
+    hasOperationalData,
+    isDailyMutation,
+    clearDaily: patch.clearDaily,
+    existingExpiresAt: existing?.expiresAt,
+  });
 
   const nextSummary: SummaryDocData = {
     versionId,
@@ -781,7 +1008,9 @@ export async function saveWorkspaceToFirestore(
     fabMsg: (patch.fabrica?.fabMsg ?? existing?.fabMsg ?? '').slice(0, 500),
     noteFiles: sanitizeForFirestore(patch.noteFiles ?? existing?.noteFiles ?? []),
     savedRefsMeta: sanitizeForFirestore(nextSavedRefsMeta),
+    dailyReportsMeta: sanitizeForFirestore(nextDailyReportsMeta),
     chunkCounts: nextCounts,
+    dailyChunkCounts: sanitizeForFirestore(nextDailyCounts),
     isDemo: isDemoVal,
     updatedAt: nowIso,
     updatedBy: actorName,
@@ -807,6 +1036,7 @@ export async function saveWorkspaceToFirestore(
     updatedBy: actorName,
     updatedByMatricula: actorMat,
     savedRefsMeta: nextSavedRefsMeta,
+    dailyReportsMeta: nextDailyReportsMeta,
   };
 }
 
@@ -815,6 +1045,10 @@ export async function clearDailyWorkspaceInFirestore(
   hecto: Record<string, HectoEntry>,
   lista: Record<string, ListaEntry>
 ): Promise<SaveWorkspaceResult> {
+  const clearDailyMap: SavedDailyReportsData = {};
+  for (const kind of ALL_DAILY_REPORT_KINDS) {
+    clearDailyMap[kind] = null;
+  }
   return saveWorkspaceToFirestore(
     {
       skus: [],
@@ -824,6 +1058,8 @@ export async function clearDailyWorkspaceInFirestore(
       toosBaseRows: [],
       notes: [],
       noteFiles: [],
+      dailyReports: clearDailyMap,
+      clearDaily: true,
       hecto,
       lista,
       isDemo: false,
@@ -856,7 +1092,13 @@ export function subscribeToWorkspaceSummary(
         fabMsg: typeof d.fabMsg === 'string' ? d.fabMsg : '',
         noteFiles: Array.isArray(d.noteFiles) ? d.noteFiles : [],
         savedRefsMeta: d.savedRefsMeta ?? { lista: null, cad0111: null },
+        dailyReportsMeta: (d.dailyReportsMeta && typeof d.dailyReportsMeta === 'object'
+          ? d.dailyReportsMeta
+          : {}) as DailyReportsMetaMap,
         chunkCounts: { ...EMPTY_COUNTS, ...(d.chunkCounts || {}) },
+        dailyChunkCounts: (d.dailyChunkCounts && typeof d.dailyChunkCounts === 'object'
+          ? d.dailyChunkCounts
+          : {}) as DailyChunkCounts,
         isDemo: Boolean(d.isDemo),
         updatedAt: typeof d.updatedAt === 'string' ? d.updatedAt : '',
         updatedBy: typeof d.updatedBy === 'string' ? d.updatedBy : '',
