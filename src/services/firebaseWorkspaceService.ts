@@ -37,8 +37,8 @@ const SECTIONS_COL = 'workspace_sections';
 const SKUS_CHUNK_SIZE = 250;
 const FAB_ROWS_CHUNK_SIZE = 200;
 const TOOS_CHUNK_SIZE = 350;
-const NOTES_CHUNK_SIZE = 120;
-const REF_ROWS_CHUNK_SIZE = 150;
+const NOTES_CHUNK_SIZE = 50;
+const REF_ROWS_CHUNK_SIZE = 80;
 const MAX_BATCH_OPS = 25;
 
 interface ChunkCounts {
