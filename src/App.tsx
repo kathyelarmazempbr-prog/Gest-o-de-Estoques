@@ -1546,33 +1546,15 @@ export default function App() {
             <Menu className="w-4 h-4" />
           </button>
 
-          {/* 24-hour Database Status Pill */}
-          {workspaceMeta.status === 'expired' || (ttlInfo.isExpired && (hasData || Boolean(workspaceMeta.updatedAt))) ? (
+          {/* Permanent Shared Database Status Pill */}
+          {workspaceMeta.status === 'active' || hasData ? (
             <span
-              className="status-pill r gap-1.5 py-1 px-2.5 font-semibold shrink-0"
-              title="Validade de 24 horas encerrada. Necessária nova importação."
+              className="status-pill g gap-1.5 py-1 px-2.5 font-semibold shrink-0"
+              title="Base centralizada compartilhada permanentemente no Firestore"
             >
-              <span className="w-2 h-2 rounded-full bg-[#FF453A] animate-pulse" />
-              <span>BASE EXPIRADA (24h)</span>
+              <span className="w-2 h-2 rounded-full bg-[#65DDA5]" />
+              <span>BASE COMPARTILHADA (ONLINE)</span>
             </span>
-          ) : workspaceMeta.status === 'active' || hasData ? (
-            ttlInfo.hours < 2 ? (
-              <span
-                className="status-pill a gap-1.5 py-1 px-2.5 font-semibold shrink-0"
-                title={`Expira em ${ttlInfo.text} (ciclo temporário de 24 horas)`}
-              >
-                <Clock className="w-3 h-3 text-[#FF9F0A]" />
-                <span>EXPIRA EM {ttlInfo.text.toUpperCase()}</span>
-              </span>
-            ) : (
-              <span
-                className="status-pill g gap-1.5 py-1 px-2.5 font-semibold shrink-0"
-                title={`Base centralizada compartilhada no Firestore · Válida por mais ${ttlInfo.text}`}
-              >
-                <span className="w-2 h-2 rounded-full bg-[#65DDA5]" />
-                <span>BASE ATIVA (24h) · {ttlInfo.text}</span>
-              </span>
-            )
           ) : (
             <span
               className="status-pill n gap-1.5 py-1 px-2.5 font-normal shrink-0"

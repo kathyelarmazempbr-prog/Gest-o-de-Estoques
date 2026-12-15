@@ -37,8 +37,8 @@ const SECTIONS_COL = 'workspace_sections';
 const SKUS_CHUNK_SIZE = 250;
 const FAB_ROWS_CHUNK_SIZE = 200;
 const TOOS_CHUNK_SIZE = 350;
-const NOTES_CHUNK_SIZE = 600;
-const REF_ROWS_CHUNK_SIZE = 300;
+const NOTES_CHUNK_SIZE = 120;
+const REF_ROWS_CHUNK_SIZE = 150;
 const MAX_BATCH_OPS = 25;
 
 interface ChunkCounts {
@@ -220,23 +220,10 @@ export async function fetchWorkspaceFromFirestore(role: UserRole): Promise<Works
     return emptyWorkspaceSnapshot('empty');
   }
 
-  // 24-hour expiration check
-  if (isWorkspaceExpired(summary.expiresAt)) {
-    return {
-      ...emptyWorkspaceSnapshot('expired'),
-      versionId: summary.versionId,
-      expiresAt: summary.expiresAt,
-      status: 'expired',
-      updatedAt: summary.updatedAt,
-      updatedBy: summary.updatedBy,
-      savedRefsMeta: summary.savedRefsMeta,
-    };
-  }
-
   const canSeeRefs = role === 'editor' || role === 'admin';
   let docsMap = new Map<string, Record<string, unknown>>();
   try {
-    const q = query(collection(db, SECTIONS_COL), limit(800));
+    const q = query(collection(db, SECTIONS_COL), limit(1200));
     const snap = await getDocs(q);
     docsMap = new Map(snap.docs.map((d) => [d.id, d.data() as Record<string, unknown>]));
   } catch (err) {
@@ -599,7 +586,7 @@ export async function saveWorkspaceToFirestore(
     nextCounts.notes > 0
   );
   const status: 'active' | 'expired' | 'empty' = hasOperationalData ? 'active' : 'empty';
-  const expiresAt = hasOperationalData ? new Date(Date.now() + WORKSPACE_TTL_MS).toISOString() : '';
+  const expiresAt = '';
 
   const nextSummary: SummaryDocData = {
     versionId,
