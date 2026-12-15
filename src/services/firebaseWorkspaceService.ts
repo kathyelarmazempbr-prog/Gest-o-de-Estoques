@@ -39,7 +39,7 @@ const FAB_ROWS_CHUNK_SIZE = 200;
 const TOOS_CHUNK_SIZE = 350;
 const NOTES_CHUNK_SIZE = 600;
 const REF_ROWS_CHUNK_SIZE = 300;
-const MAX_BATCH_OPS = 400;
+const MAX_BATCH_OPS = 25;
 
 interface ChunkCounts {
   skus: number;
@@ -50,7 +50,17 @@ interface ChunkCounts {
   refCad0111: number;
 }
 
-interface SummaryDocData {
+import {
+  getWorkspaceTtlRemaining,
+  isWorkspaceExpired,
+  WORKSPACE_TTL_MS,
+} from '../utils/workspaceTtl';
+export { getWorkspaceTtlRemaining, isWorkspaceExpired, WORKSPACE_TTL_MS };
+
+export interface SummaryDocData {
+  versionId: string;
+  status: 'active' | 'expired' | 'empty';
+  expiresAt: string;
   prodMsg: string;
   fabMsg: string;
   noteFiles: NoteFileMeta[];
@@ -83,8 +93,11 @@ const EMPTY_FABRICA: FabricaProcessed = {
   fabMsg: '',
 };
 
-export function emptyWorkspaceSnapshot(): WorkspaceSnapshot {
+export function emptyWorkspaceSnapshot(status: 'empty' | 'expired' = 'empty'): WorkspaceSnapshot {
   return {
+    versionId: '',
+    expiresAt: '',
+    status,
     skus: [],
     fabrica: EMPTY_FABRICA,
     prodMap: {},
@@ -177,12 +190,15 @@ function appendChunkedWriteOps<T>(
   return chunks.length;
 }
 
-async function fetchSummaryDoc(): Promise<SummaryDocData | null> {
+export async function fetchSummaryDoc(): Promise<SummaryDocData | null> {
   try {
     const snap = await getDoc(doc(db, 'workspace', 'summary'));
     if (!snap.exists()) return null;
     const d = snap.data() as Partial<SummaryDocData>;
     return {
+      versionId: typeof d.versionId === 'string' ? d.versionId : '',
+      status: (d.status as SummaryDocData['status']) || (d.updatedAt ? 'active' : 'empty'),
+      expiresAt: typeof d.expiresAt === 'string' ? d.expiresAt : '',
       prodMsg: typeof d.prodMsg === 'string' ? d.prodMsg : '',
       fabMsg: typeof d.fabMsg === 'string' ? d.fabMsg : '',
       noteFiles: Array.isArray(d.noteFiles) ? d.noteFiles : [],
@@ -200,8 +216,21 @@ async function fetchSummaryDoc(): Promise<SummaryDocData | null> {
 
 export async function fetchWorkspaceFromFirestore(role: UserRole): Promise<WorkspaceSnapshot> {
   const summary = await fetchSummaryDoc();
-  if (!summary) {
-    return emptyWorkspaceSnapshot();
+  if (!summary || !summary.updatedAt) {
+    return emptyWorkspaceSnapshot('empty');
+  }
+
+  // 24-hour expiration check
+  if (isWorkspaceExpired(summary.expiresAt)) {
+    return {
+      ...emptyWorkspaceSnapshot('expired'),
+      versionId: summary.versionId,
+      expiresAt: summary.expiresAt,
+      status: 'expired',
+      updatedAt: summary.updatedAt,
+      updatedBy: summary.updatedBy,
+      savedRefsMeta: summary.savedRefsMeta,
+    };
   }
 
   const canSeeRefs = role === 'editor' || role === 'admin';
@@ -293,6 +322,9 @@ export async function fetchWorkspaceFromFirestore(role: UserRole): Promise<Works
   }
 
   return {
+    versionId: summary.versionId,
+    expiresAt: summary.expiresAt,
+    status: 'active',
     skus,
     fabrica,
     prodMap,
@@ -312,14 +344,20 @@ export async function fetchWorkspaceFromFirestore(role: UserRole): Promise<Works
   };
 }
 
+export interface SaveWorkspaceResult {
+  versionId: string;
+  expiresAt: string;
+  status: 'active' | 'expired' | 'empty';
+  updatedAt: string;
+  updatedBy: string;
+  updatedByMatricula: string;
+  savedRefsMeta: { lista: SavedRefSummary | null; cad0111: SavedRefSummary | null };
+}
+
 export async function saveWorkspaceToFirestore(
   patch: Partial<WorkspaceSnapshot>,
   actor: Pick<UserProfile, 'name' | 'matricula'>
-): Promise<{
-  updatedAt: string;
-  updatedBy: string;
-  savedRefsMeta: { lista: SavedRefSummary | null; cad0111: SavedRefSummary | null };
-}> {
+): Promise<SaveWorkspaceResult> {
   const existing = await fetchSummaryDoc();
   const prevCounts: ChunkCounts = existing?.chunkCounts ?? { ...EMPTY_COUNTS };
   const nextCounts: ChunkCounts = { ...prevCounts };
@@ -552,13 +590,27 @@ export async function saveWorkspaceToFirestore(
     }
   }
 
+  const versionId = 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+  const isDemoVal = patch.isDemo !== undefined ? patch.isDemo : existing?.isDemo ?? false;
+  const hasOperationalData = Boolean(
+    isDemoVal ||
+    nextCounts.skus > 0 ||
+    nextCounts.toosBase > 0 ||
+    nextCounts.notes > 0
+  );
+  const status: 'active' | 'expired' | 'empty' = hasOperationalData ? 'active' : 'empty';
+  const expiresAt = hasOperationalData ? new Date(Date.now() + WORKSPACE_TTL_MS).toISOString() : '';
+
   const nextSummary: SummaryDocData = {
+    versionId,
+    status,
+    expiresAt,
     prodMsg: (patch.prodMsg ?? existing?.prodMsg ?? '').slice(0, 500),
     fabMsg: (patch.fabrica?.fabMsg ?? existing?.fabMsg ?? '').slice(0, 500),
     noteFiles: sanitizeForFirestore(patch.noteFiles ?? existing?.noteFiles ?? []),
     savedRefsMeta: sanitizeForFirestore(nextSavedRefsMeta),
     chunkCounts: nextCounts,
-    isDemo: patch.isDemo !== undefined ? patch.isDemo : existing?.isDemo ?? false,
+    isDemo: isDemoVal,
     updatedAt: nowIso,
     updatedBy: actorName,
     updatedByMatricula: actorMat,
@@ -577,8 +629,12 @@ export async function saveWorkspaceToFirestore(
   }
 
   return {
+    versionId,
+    status,
+    expiresAt,
     updatedAt: nowIso,
     updatedBy: actorName,
+    updatedByMatricula: actorMat,
     savedRefsMeta: nextSavedRefsMeta,
   };
 }
@@ -587,11 +643,7 @@ export async function clearDailyWorkspaceInFirestore(
   actor: Pick<UserProfile, 'name' | 'matricula'>,
   hecto: Record<string, HectoEntry>,
   lista: Record<string, ListaEntry>
-): Promise<{
-  updatedAt: string;
-  updatedBy: string;
-  savedRefsMeta: { lista: SavedRefSummary | null; cad0111: SavedRefSummary | null };
-}> {
+): Promise<SaveWorkspaceResult> {
   return saveWorkspaceToFirestore(
     {
       skus: [],
@@ -611,20 +663,33 @@ export async function clearDailyWorkspaceInFirestore(
 
 /**
  * Lightweight real-time listener on workspace/summary only (1 doc listen)
- * so viewers can see live update metadata without re-reading large sections automatically.
+ * so viewers and active clients can see live update metadata and automatically re-sync.
  */
 export function subscribeToWorkspaceSummary(
-  onUpdate: (meta: { updatedAt: string; updatedBy: string }) => void,
+  onUpdate: (summary: SummaryDocData | null) => void,
   onError?: (err: Error) => void
 ): () => void {
   return onSnapshot(
     doc(db, 'workspace', 'summary'),
     (snap) => {
-      if (!snap.exists()) return;
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
       const d = snap.data() as Partial<SummaryDocData>;
       onUpdate({
+        versionId: typeof d.versionId === 'string' ? d.versionId : '',
+        status: (d.status as SummaryDocData['status']) || (d.updatedAt ? 'active' : 'empty'),
+        expiresAt: typeof d.expiresAt === 'string' ? d.expiresAt : '',
+        prodMsg: typeof d.prodMsg === 'string' ? d.prodMsg : '',
+        fabMsg: typeof d.fabMsg === 'string' ? d.fabMsg : '',
+        noteFiles: Array.isArray(d.noteFiles) ? d.noteFiles : [],
+        savedRefsMeta: d.savedRefsMeta ?? { lista: null, cad0111: null },
+        chunkCounts: { ...EMPTY_COUNTS, ...(d.chunkCounts || {}) },
+        isDemo: Boolean(d.isDemo),
         updatedAt: typeof d.updatedAt === 'string' ? d.updatedAt : '',
         updatedBy: typeof d.updatedBy === 'string' ? d.updatedBy : '',
+        updatedByMatricula: typeof d.updatedByMatricula === 'string' ? d.updatedByMatricula : '',
       });
     },
     (error) => {

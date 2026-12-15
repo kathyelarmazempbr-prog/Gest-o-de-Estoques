@@ -257,7 +257,25 @@ export interface SavedRefSummary {
   rowCount: number;
 }
 
+export type WorkspaceStatus = 'active' | 'expired' | 'empty';
+
+export interface WorkspaceMeta {
+  versionId: string;
+  updatedAt: string;
+  expiresAt: string;
+  status: WorkspaceStatus;
+  updatedBy: string;
+  updatedByMatricula?: string;
+  savedRefsMeta: {
+    lista: SavedRefSummary | null;
+    cad0111: SavedRefSummary | null;
+  };
+}
+
 export interface WorkspaceSnapshot {
+  versionId?: string;
+  expiresAt?: string;
+  status?: WorkspaceStatus;
   skus: SkuItem[];
   fabrica: FabricaProcessed;
   prodMap: Record<string, ProductionEntry[]>;

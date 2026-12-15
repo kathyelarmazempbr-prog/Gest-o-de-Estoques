@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BarChart3,
   Boxes,
+  Clock,
   DollarSign,
   Eye,
   Factory,
@@ -37,7 +39,9 @@ import {
   ToosBaseRow,
   UserProfile,
   UserRole,
+  WorkspaceMeta,
   WorkspaceSnapshot,
+  WorkspaceStatus,
 } from './types/dashboard';
 import { acharColuna, cnCategory, dataBR, diasUteisAteHoje, fmt } from './utils/formatters';
 import {
@@ -72,8 +76,11 @@ import {
 import {
   clearDailyWorkspaceInFirestore,
   fetchWorkspaceFromFirestore,
+  getWorkspaceTtlRemaining,
+  isWorkspaceExpired,
   saveWorkspaceToFirestore,
   subscribeToWorkspaceSummary,
+  SummaryDocData,
 } from './services/firebaseWorkspaceService';
 import { AuthGateView } from './components/AuthGateView';
 import { ImportFilesState, ImportModal } from './components/ImportModal';
@@ -200,15 +207,32 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [syncingWorkspace, setSyncingWorkspace] = useState(false);
   const [hasRemoteUpdate, setHasRemoteUpdate] = useState(false);
-  const [workspaceMeta, setWorkspaceMeta] = useState<{
-    updatedAt: string;
-    updatedBy: string;
-    savedRefsMeta: { lista: SavedRefSummary | null; cad0111: SavedRefSummary | null };
-  }>({
+  const [workspaceMeta, setWorkspaceMeta] = useState<WorkspaceMeta>({
+    versionId: '',
     updatedAt: '',
+    expiresAt: '',
+    status: 'empty',
     updatedBy: '',
+    updatedByMatricula: '',
     savedRefsMeta: { lista: null, cad0111: null },
   });
+
+  const [ttlInfo, setTtlInfo] = useState<{
+    isExpired: boolean;
+    hours: number;
+    minutes: number;
+    totalSeconds: number;
+    text: string;
+  }>({ isExpired: false, hours: 0, minutes: 0, totalSeconds: 0, text: '–' });
+
+  useEffect(() => {
+    const updateTtl = () => {
+      setTtlInfo(getWorkspaceTtlRemaining(workspaceMeta.expiresAt));
+    };
+    updateTtl();
+    const interval = setInterval(updateTtl, 15000);
+    return () => clearInterval(interval);
+  }, [workspaceMeta.expiresAt]);
 
   const canEdit = currentUser ? currentUser.role === 'editor' || currentUser.role === 'admin' : false;
   const isAdmin = currentUser?.role === 'admin';
@@ -283,8 +307,12 @@ export default function App() {
       setIsDemo(Boolean(snap.isDemo));
       setHasRemoteUpdate(false);
       setWorkspaceMeta({
+        versionId: snap.versionId || '',
         updatedAt: snap.updatedAt || '',
+        expiresAt: snap.expiresAt || '',
+        status: snap.status || (snap.updatedAt ? 'active' : 'empty'),
         updatedBy: snap.updatedBy || '',
+        updatedByMatricula: '',
         savedRefsMeta: snap.savedRefsMeta || { lista: null, cad0111: null },
       });
 
@@ -402,33 +430,50 @@ export default function App() {
   }, [loadSharedWorkspace]);
 
   const workspaceUpdatedAtRef = useRef('');
+  const currentVersionIdRef = useRef('');
+  const isSyncingRef = useRef(false);
+
   useEffect(() => {
     workspaceUpdatedAtRef.current = workspaceMeta.updatedAt;
-  }, [workspaceMeta.updatedAt]);
+    currentVersionIdRef.current = workspaceMeta.versionId;
+  }, [workspaceMeta.updatedAt, workspaceMeta.versionId]);
 
   useEffect(() => {
     if (!currentUser) return;
-    const unsub = subscribeToWorkspaceSummary((meta) => {
-      if (meta.updatedAt && workspaceUpdatedAtRef.current && meta.updatedAt !== workspaceUpdatedAtRef.current) {
-        setHasRemoteUpdate(true);
+    const unsub = subscribeToWorkspaceSummary((summary) => {
+      if (!summary) return;
+      const remoteVersion = summary.versionId || summary.updatedAt;
+      const localVersion = currentVersionIdRef.current || workspaceUpdatedAtRef.current;
+      if (remoteVersion && localVersion && remoteVersion !== localVersion) {
+        if (!isSyncingRef.current) {
+          void loadSharedWorkspace(currentUser, false);
+        }
       }
     });
     return unsub;
-  }, [currentUser?.id]);
+  }, [currentUser?.id, loadSharedWorkspace]);
 
   const syncToServer = useCallback(
     async (patch: Partial<WorkspaceSnapshot>) => {
-      if (!currentUser || !canEdit) return;
+      if (!currentUser || !canEdit) return null;
+      isSyncingRef.current = true;
       try {
         const saved = await saveWorkspaceToFirestore(patch, currentUser);
         setHasRemoteUpdate(false);
         setWorkspaceMeta({
+          versionId: saved.versionId,
+          status: saved.status,
+          expiresAt: saved.expiresAt,
           updatedAt: saved.updatedAt,
           updatedBy: saved.updatedBy,
+          updatedByMatricula: saved.updatedByMatricula,
           savedRefsMeta: saved.savedRefsMeta,
         });
-      } catch (e) {
-        showToast(formatFirebaseErrorForUi(e, 'Aviso: falha ao salvar no Firebase.'));
+        return saved;
+      } finally {
+        setTimeout(() => {
+          isSyncingRef.current = false;
+        }, 1200);
       }
     },
     [currentUser, canEdit]
@@ -670,8 +715,6 @@ export default function App() {
 
       const nextHecto = parseHectoRows(cadProdutos);
       const nextLista = parseListaRows(produtos);
-      setHecto(nextHecto);
-      setLista(nextLista);
 
       let processedFab = EMPTY_FABRICA;
       if (malhaRows && cddRows) {
@@ -695,16 +738,11 @@ export default function App() {
 
       const nextNotes = isDemo ? [] : notes;
       const nextNoteFiles = isDemo ? [] : noteFiles;
-      if (isDemo) {
-        setNotes([]);
-        setNoteFiles([]);
-      }
-      setIsDemo(false);
-      setSkus(processedSkus);
-      setFabrica(processedFab);
-      setProdMap(nextProdMap);
-      setProdMsg(nextProdMsg);
-      setToosBaseRows(computedToos);
+
+      setStockStatus({
+        text: 'Gravando dados centralizados no Firebase Firestore (validade de 24h)...',
+        type: 'idle',
+      });
 
       await syncToServer({
         skus: processedSkus,
@@ -720,16 +758,30 @@ export default function App() {
         isDemo: false,
       });
 
+      if (isDemo) {
+        setNotes([]);
+        setNoteFiles([]);
+      }
+      setIsDemo(false);
+      setHecto(nextHecto);
+      setLista(nextLista);
+      setSkus(processedSkus);
+      setFabrica(processedFab);
+      setProdMap(nextProdMap);
+      setProdMsg(nextProdMsg);
+      setToosBaseRows(computedToos);
+
       setStockStatus({
-        text: `Atualizado: ${processedSkus.length} SKUs ativos · ${computedToos.length} itens TOOS.`,
+        text: `Atualizado no Firebase: ${processedSkus.length} SKUs ativos · ${computedToos.length} itens TOOS (válido por 24h).`,
         type: 'ok',
       });
       showToast(
-        `Estoque (${processedSkus.length} SKUs) e TOOS (${computedToos.length} itens) publicados.`
+        `Estoque (${processedSkus.length} SKUs) e TOOS (${computedToos.length} itens) gravados no Firebase para todos os usuários.`
       );
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = formatFirebaseErrorForUi(e, e instanceof Error ? e.message : String(e));
       setStockStatus({ text: `Erro: ${msg}`, type: 'err' });
+      showToast(`Falha na gravação do Firestore: ${msg}`);
     }
   };
 
@@ -779,15 +831,10 @@ export default function App() {
       const nextNotes = isDemo ? [] : notes;
       const nextNoteFiles = isDemo ? [] : noteFiles;
 
-      if (isDemo) {
-        setSkus([]);
-        setFabrica(EMPTY_FABRICA);
-        setProdMap({});
-        setNotes([]);
-        setNoteFiles([]);
-      }
-      setIsDemo(false);
-      setToosBaseRows(computedToos);
+      setStockStatus({
+        text: 'Salvando Ressuprimento TOOS no Firebase Firestore...',
+        type: 'idle',
+      });
 
       await syncToServer({
         skus: nextSkus,
@@ -800,14 +847,25 @@ export default function App() {
         isDemo: false,
       });
 
+      if (isDemo) {
+        setSkus([]);
+        setFabrica(EMPTY_FABRICA);
+        setProdMap({});
+        setNotes([]);
+        setNoteFiles([]);
+      }
+      setIsDemo(false);
+      setToosBaseRows(computedToos);
+
       setStockStatus({
-        text: `TOOS atualizado: ${computedToos.length} itens calculados.`,
+        text: `TOOS atualizado no Firebase: ${computedToos.length} itens calculados.`,
         type: 'ok',
       });
-      showToast(`Ressuprimento TOOS publicado: ${computedToos.length} produtos.`);
+      showToast(`Ressuprimento TOOS gravado no Firebase: ${computedToos.length} produtos.`);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = formatFirebaseErrorForUi(e, e instanceof Error ? e.message : String(e));
       setStockStatus({ text: `Erro: ${msg}`, type: 'err' });
+      showToast(`Falha na gravação do TOOS no Firestore: ${msg}`);
     }
   };
 
@@ -860,38 +918,50 @@ export default function App() {
       }
     }
 
-    if (isDemo && newNotes.length) {
-      setSkus([]);
-      setFabrica(EMPTY_FABRICA);
-      setProdMap({});
-      setProdMsg('');
-      setToosBaseRows([]);
-      lastDailyStockRef.current = null;
-      lastToosInputsRef.current = null;
-    }
-
     const finalNotes = isDemo ? newNotes : [...notes, ...newNotes];
     const finalNoteFiles = isDemo ? newFilesMeta : [...noteFiles, ...newFilesMeta];
 
-    setHecto(baseHecto);
-    setLista(baseLista);
     if (newNotes.length) {
-      setNotes(finalNotes);
-      setNoteFiles(finalNoteFiles);
-      setIsDemo(false);
-      await syncToServer({
-        skus: isDemo ? [] : skus,
-        fabrica: isDemo ? EMPTY_FABRICA : fabrica,
-        prodMap: isDemo ? {} : prodMap,
-        prodMsg: isDemo ? '' : prodMsg,
-        toosBaseRows: isDemo ? [] : toosBaseRows,
-        notes: finalNotes,
-        noteFiles: finalNoteFiles,
-        hecto: baseHecto,
-        lista: baseLista,
-        savedRefs,
-        isDemo: false,
+      setSellInStatus({
+        text: 'Gravando linhas Sell-In no Firebase Firestore (validade de 24h)...',
+        type: 'idle',
       });
+
+      try {
+        await syncToServer({
+          skus: isDemo ? [] : skus,
+          fabrica: isDemo ? EMPTY_FABRICA : fabrica,
+          prodMap: isDemo ? {} : prodMap,
+          prodMsg: isDemo ? '' : prodMsg,
+          toosBaseRows: isDemo ? [] : toosBaseRows,
+          notes: finalNotes,
+          noteFiles: finalNoteFiles,
+          hecto: baseHecto,
+          lista: baseLista,
+          savedRefs,
+          isDemo: false,
+        });
+
+        if (isDemo) {
+          setSkus([]);
+          setFabrica(EMPTY_FABRICA);
+          setProdMap({});
+          setProdMsg('');
+          setToosBaseRows([]);
+          lastDailyStockRef.current = null;
+          lastToosInputsRef.current = null;
+        }
+        setHecto(baseHecto);
+        setLista(baseLista);
+        setNotes(finalNotes);
+        setNoteFiles(finalNoteFiles);
+        setIsDemo(false);
+      } catch (err) {
+        const msg = formatFirebaseErrorForUi(err, 'Falha ao salvar notas Sell-In no Firestore.');
+        setSellInStatus({ text: `Erro: ${msg}`, type: 'err' });
+        showToast(msg);
+        return;
+      }
     }
     setFiles((prev) => ({
       ...prev,
@@ -1003,8 +1073,12 @@ export default function App() {
         .then((saved) => {
           setHasRemoteUpdate(false);
           setWorkspaceMeta({
+            versionId: saved.versionId,
+            status: saved.status,
+            expiresAt: saved.expiresAt,
             updatedAt: saved.updatedAt,
             updatedBy: saved.updatedBy,
+            updatedByMatricula: saved.updatedByMatricula,
             savedRefsMeta: saved.savedRefsMeta,
           });
         })
@@ -1472,6 +1546,43 @@ export default function App() {
             <Menu className="w-4 h-4" />
           </button>
 
+          {/* 24-hour Database Status Pill */}
+          {workspaceMeta.status === 'expired' || (ttlInfo.isExpired && (hasData || Boolean(workspaceMeta.updatedAt))) ? (
+            <span
+              className="status-pill r gap-1.5 py-1 px-2.5 font-semibold shrink-0"
+              title="Validade de 24 horas encerrada. Necessária nova importação."
+            >
+              <span className="w-2 h-2 rounded-full bg-[#FF453A] animate-pulse" />
+              <span>BASE EXPIRADA (24h)</span>
+            </span>
+          ) : workspaceMeta.status === 'active' || hasData ? (
+            ttlInfo.hours < 2 ? (
+              <span
+                className="status-pill a gap-1.5 py-1 px-2.5 font-semibold shrink-0"
+                title={`Expira em ${ttlInfo.text} (ciclo temporário de 24 horas)`}
+              >
+                <Clock className="w-3 h-3 text-[#FF9F0A]" />
+                <span>EXPIRA EM {ttlInfo.text.toUpperCase()}</span>
+              </span>
+            ) : (
+              <span
+                className="status-pill g gap-1.5 py-1 px-2.5 font-semibold shrink-0"
+                title={`Base centralizada compartilhada no Firestore · Válida por mais ${ttlInfo.text}`}
+              >
+                <span className="w-2 h-2 rounded-full bg-[#65DDA5]" />
+                <span>BASE ATIVA (24h) · {ttlInfo.text}</span>
+              </span>
+            )
+          ) : (
+            <span
+              className="status-pill n gap-1.5 py-1 px-2.5 font-normal shrink-0"
+              title="Aguardando importação de relatórios pelo administrador"
+            >
+              <span className="w-2 h-2 rounded-full bg-[#92939E]/60" />
+              <span>BASE VAZIA</span>
+            </span>
+          )}
+
           <div
             className={`flex-1 min-w-[140px] text-[11.5px] truncate ${
               hasData || (listaRefCount && cadRefCount)
@@ -1483,9 +1594,14 @@ export default function App() {
             title={importSummaryText}
           >
             {importSummaryText}
+            {workspaceMeta.updatedAt && (
+              <span className="text-[#92939E] ml-2 text-[11px]">
+                · importado em {workspaceMeta.updatedAt.slice(0, 10).split('-').reverse().join('/')} às {workspaceMeta.updatedAt.slice(11, 16)}
+              </span>
+            )}
             {workspaceMeta.updatedBy && (
-              <span className="text-[#92939E] ml-2">
-                · atualizado por {workspaceMeta.updatedBy}
+              <span className="text-[#92939E] ml-1.5 text-[11px]">
+                por {workspaceMeta.updatedBy}
               </span>
             )}
           </div>

@@ -35,7 +35,9 @@
       "title": "WorkspaceSummary",
       "description": "Shared operational dashboard summary metadata and chunk manifest.",
       "type": "object",
-      "properties": {
+        "versionId": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["active", "expired", "empty"] },
+        "expiresAt": { "type": "string", "maxLength": 64 },
         "prodMsg": { "type": "string", "maxLength": 500 },
         "fabMsg": { "type": "string", "maxLength": 500 },
         "noteFiles": { "type": "array" },

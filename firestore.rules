@@ -60,7 +60,7 @@ service cloud.firestore {
     function isValidSummaryPayload(data) {
       return data.keys().hasAll(['isDemo', 'updatedAt', 'updatedBy', 'chunkCounts'])
         && data.keys().hasOnly([
-          'prodMsg', 'fabMsg', 'noteFiles', 'savedRefsMeta',
+          'versionId', 'status', 'expiresAt', 'prodMsg', 'fabMsg', 'noteFiles', 'savedRefsMeta',
           'chunkCounts', 'isDemo', 'updatedAt', 'updatedBy', 'updatedByMatricula'
         ])
         && data.isDemo is bool
@@ -71,7 +71,7 @@ service cloud.firestore {
 
     function isValidSectionPayload(data) {
       return data.keys().hasAll(['kind', 'editorOnly', 'updatedAt'])
-        && data.keys().hasOnly(['kind', 'editorOnly', 'chunkIndex', 'data', 'items', 'updatedAt'])
+        && data.keys().hasOnly(['kind', 'editorOnly', 'chunkIndex', 'versionId', 'data', 'items', 'updatedAt', 'expiresAt'])
         && data.kind is string && data.kind.size() >= 1 && data.kind.size() <= 64
         && data.editorOnly is bool
         && data.updatedAt is string && data.updatedAt.size() <= 64;
@@ -125,18 +125,16 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(userId) && request.auth.uid != userId;
     }
 
-    // Shared workspace summary metadata
+    // Shared workspace summary metadata (read by any active user; write only by editor/admin)
     match /workspace/{docId} {
-      allow get: if isActiveUser() && docId == 'summary';
-      allow list: if false;
-      allow create, update: if isEditor() && docId == 'summary' && isValidSummaryPayload(incoming());
-      allow delete: if isEditor() && docId == 'summary';
+      allow get, list: if isActiveUser() && isValidId(docId);
+      allow create, update: if isEditor() && isValidId(docId) && isValidSummaryPayload(incoming());
+      allow delete: if isEditor() && isValidId(docId);
     }
 
-    // Chunked workspace datasets (raw reference workbooks restricted to editor/admin)
+    // Chunked workspace datasets (read by any active user; write only by editor/admin)
     match /workspace_sections/{sectionId} {
-      allow get: if isActiveUser() && isValidId(sectionId) && (isEditor() || existing().editorOnly == false);
-      allow list: if isActiveUser() && (isEditor() || existing().editorOnly == false);
+      allow get, list: if isActiveUser() && isValidId(sectionId);
       allow create, update: if isEditor() && isValidId(sectionId) && isValidSectionPayload(incoming());
       allow delete: if isEditor() && isValidId(sectionId);
     }
