@@ -1,7 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Columns3, FileSpreadsheet, Sparkles } from 'lucide-react';
 import { SkuItem, StockFilters, StockStatus } from '../types/dashboard';
-import { brl, fmt } from '../utils/formatters';
+import { fmt } from '../utils/formatters';
 import { buildStockCsv } from '../utils/stockProcessor';
 import { downloadCsv } from '../utils/excelIo';
 import { StockFilterBar } from './StockFilterBar';
@@ -136,8 +136,6 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
   const [sortKey, setSortKey] = useState<SortKey>('diasEst');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [showAllCols, setShowAllCols] = useState(false);
-  const [verMais, setVerMais] = useState(false);
-  const tableRef = useRef<HTMLDivElement>(null);
 
   const filtered = useMemo(() => {
     const q = filters.busca.trim().toLowerCase();
@@ -199,23 +197,6 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
       map[x.status] = (map[x.status] || 0) + 1;
     });
     return map;
-  }, [filtered]);
-
-  const { puxarList, sobrasList, temCusto, sobrasValor } = useMemo(() => {
-    const excCx = (x: SkuItem) => Math.max(0, x.saldoFinal - x.vendaMedia * x.max);
-    const puxar = filtered
-      .filter((x) => x.sugestaoPuxada > 0)
-      .sort((a, b) => a.abc.localeCompare(b.abc) || a.diasEst - b.diasEst);
-    const hasCost = filtered.some((x) => x.custo > 0);
-    const sobras = filtered
-      .filter((x) => excCx(x) > 0)
-      .sort((a, b) =>
-        hasCost
-          ? excCx(b) * b.custo - excCx(a) * a.custo
-          : excCx(b) / (b.cxPallet || Infinity) - excCx(a) / (a.cxPallet || Infinity)
-      );
-    const totalSobraVal = sobras.reduce((s, x) => s + excCx(x) * x.custo, 0);
-    return { puxarList: puxar, sobrasList: sobras, temCusto: hasCost, sobrasValor: totalSobraVal };
   }, [filtered]);
 
   if (!dados.length) {
@@ -303,10 +284,6 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
       </span>
     </th>
   );
-
-  const lim = verMais ? 15 : 5;
-  const porAbc = (arr: SkuItem[]) =>
-    ['A', 'B', 'C'].map((c) => `${c}: ${arr.filter((x) => x.abc === c).length}`).join(' · ');
 
   return (
     <div className="space-y-5">
@@ -398,144 +375,8 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
         )}
       </div>
 
-      {/* Decision Quadrants */}
-      {filtered.length > 0 && (
-        <div className="space-y-2.5">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-[18px]">
-            {/* Falta: pedir agora */}
-            <section className="glass-card">
-              <div className="mb-3.5">
-                <h2 className="card-title-grad">Falta: pedir agora</h2>
-                <p className="text-xs text-[#92939E] mt-0.5">
-                  {puxarList.length} produtos ·{' '}
-                  {fmt(puxarList.reduce((s, x) => s + x.sugestaoPuxada, 0))} paletes (
-                  {porAbc(puxarList)}). Curva A primeiro.
-                </p>
-              </div>
-              {puxarList.length === 0 ? (
-                <p className="text-xs text-[#92939E] py-2">Nada a pedir neste filtro.</p>
-              ) : (
-                <div className="space-y-1.5">
-                  {puxarList.slice(0, lim).map((x) => {
-                    const cob =
-                      x.saldoFinal <= 0
-                        ? 'Zerado'
-                        : x.diasEst > 365
-                        ? 'Dura mais de 1 ano'
-                        : `Dura ${fmt(Math.max(0, x.diasEst), 0)} dias`;
-                    const giro =
-                      x.vendaMediaBruta < 0.5
-                        ? 'quase sem venda'
-                        : `vende ${fmt(x.vendaMedia, x.vendaMedia < 10 ? 1 : 0)} cx/dia`;
-                    return (
-                      <button
-                        key={x.sku}
-                        type="button"
-                        onClick={() => {
-                          onFiltersChange({ ...filters, busca: x.produto });
-                          tableRef.current?.scrollIntoView({ behavior: 'smooth' });
-                        }}
-                        className="w-full py-2.5 px-3 flex items-center justify-between gap-3 text-left rounded-[14px] bg-white/[0.025] hover:bg-[#B9A5FF]/[0.1] transition-colors"
-                      >
-                        <div className="min-w-0 flex items-center gap-2.5">
-                          <span className="tabular-nums text-xs font-bold text-[#B9A5FF] w-4 shrink-0">
-                            {x.abc}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-[#F5F5F7] truncate">
-                              {x.produto}
-                            </div>
-                            <div className="text-[11px] text-[#92939E] truncate">
-                              {cob} (mín. {fmt(x.min)}) · {giro} · saldo {fmt(x.saldoFinal)} cx
-                              {x.trans > 0 ? ` · inclui ${fmt(x.trans)} em trânsito` : ''}
-                            </div>
-                          </div>
-                        </div>
-                        <span className="text-xs font-bold tabular-nums text-[#22D3EE] shrink-0 whitespace-nowrap">
-                          Pedir {fmt(x.sugestaoPuxada)} PL
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            {/* Sobra: não pedir */}
-            <section className="glass-card">
-              <div className="mb-3.5">
-                <h2 className="card-title-grad">Sobra: não pedir</h2>
-                <p className="text-xs text-[#92939E] mt-0.5">
-                  {sobrasList.length} produtos acima do máximo ({porAbc(sobrasList)})
-                  {temCusto ? ` · ${brl(sobrasValor)} parados` : ''}.
-                </p>
-              </div>
-              {sobrasList.length === 0 ? (
-                <p className="text-xs text-[#92939E] py-2">Nenhuma sobra neste filtro.</p>
-              ) : (
-                <div className="space-y-1.5">
-                  {sobrasList.slice(0, lim).map((x) => {
-                    const exc = Math.max(0, x.saldoFinal - x.vendaMedia * x.max);
-                    const cob =
-                      x.diasEst > 365
-                        ? 'Dura mais de 1 ano'
-                        : `Dura ${fmt(Math.max(0, x.diasEst), 0)} dias`;
-                    const giro =
-                      x.vendaMediaBruta < 0.5
-                        ? 'quase sem venda'
-                        : `vende ${fmt(x.vendaMedia, x.vendaMedia < 10 ? 1 : 0)} cx/dia`;
-                    return (
-                      <button
-                        key={x.sku}
-                        type="button"
-                        onClick={() => {
-                          onFiltersChange({ ...filters, busca: x.produto });
-                          tableRef.current?.scrollIntoView({ behavior: 'smooth' });
-                        }}
-                        className="w-full py-2.5 px-3 flex items-center justify-between gap-3 text-left rounded-[14px] bg-white/[0.025] hover:bg-[#B9A5FF]/[0.1] transition-colors"
-                      >
-                        <div className="min-w-0 flex items-center gap-2.5">
-                          <span className="tabular-nums text-xs font-bold text-[#92939E] w-4 shrink-0">
-                            {x.abc}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-[#F5F5F7] truncate">
-                              {x.produto}
-                            </div>
-                            <div className="text-[11px] text-[#92939E] truncate">
-                              {cob} (máx. {fmt(x.max)}) · {giro} · sobram {fmt(exc)} cx
-                              {x.cxPallet > 0 ? ` = ${fmt(exc / x.cxPallet, 1)} PL` : ''}
-                            </div>
-                          </div>
-                        </div>
-                        <span className="text-xs font-bold tabular-nums text-[#FBBF24] shrink-0 whitespace-nowrap">
-                          {temCusto && x.custo > 0 ? brl(exc * x.custo) : `${fmt(exc)} cx`}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#92939E] px-2">
-            <span>
-              Curva A: vende mais · B: intermediário · C: vende menos. Clique em um produto para
-              filtrá-lo na tabela.
-            </span>
-            <button
-              type="button"
-              onClick={() => setVerMais((v) => !v)}
-              className="font-semibold text-[#B9A5FF] hover:text-[#D0C4FF] hover:underline"
-            >
-              {verMais ? 'Mostrar só 5' : 'Mostrar 15 por quadro'}
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Filter Bar + Table Card */}
-      <div ref={tableRef} className="glass-card-static space-y-4">
+      <div className="glass-card-static space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="card-title-grad">Posição de estoque por SKU</h2>
