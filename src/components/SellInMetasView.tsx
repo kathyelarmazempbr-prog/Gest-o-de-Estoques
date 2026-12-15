@@ -22,9 +22,9 @@ import { fmt, formatIsoDateBR } from '../utils/formatters';
 import {
   autoMetaName,
   calcMetaReal,
-  dimVal,
   emptyRestrictions,
   enrichNote,
+  getMetaChipOptions,
   getMetaPeriodInfo,
   hitMeta,
   inMetaPeriod,
@@ -96,11 +96,14 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
 
   const prodDescMap = useMemo(() => {
     const m: Record<string, string> = {};
+    Object.entries(hecto).forEach(([cod, h]) => {
+      if (h.d) m[cod] = h.d;
+    });
     enriched.forEach((r) => {
-      m[r.cod] = r.desc;
+      if (r.desc) m[r.cod] = r.desc;
     });
     return m;
-  }, [enriched]);
+  }, [hecto, enriched]);
 
   const metasComputed = useMemo(() => {
     return metas.map((m, ix) => {
@@ -146,30 +149,17 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
     return [...filtered].sort((a, b) => cmp[sk](a, b) * sd);
   }, [metasComputed, statusFilter, search, sortBy, prodDescMap]);
 
-  // Cascading chip options inside modal
-  const chipOptions = useMemo(() => {
-    const out: Record<MetaDimKey, string[]> = {
-      g: [],
-      s: [],
-      gr: [],
-      rt: [],
-      e: [],
-      m: [],
-      o: [],
-      p: [],
-    };
-    CHIP_DIMS.forEach((d) => {
-      const fCopy: MetaRestrictions = { ...formRes, [d]: [] };
-      const set = new Set<string>(formRes[d]);
-      enriched.forEach((r) => {
-        if (r.f != null && hitMeta(r, fCopy)) {
-          set.add(dimVal(r, d));
-        }
-      });
-      out[d] = [...set].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    });
-    return out;
-  }, [enriched, formRes]);
+  // Cascading chip options inside modal (populated from 03.02.37 notes + permanent Lista catalog)
+  const chipOptions = useMemo(
+    () =>
+      getMetaChipOptions({
+        enrichedNotes: enriched,
+        lista,
+        restrictions: formRes,
+        dims: CHIP_DIMS,
+      }),
+    [enriched, lista, formRes]
+  );
 
   const openNewModal = () => {
     setEditId(null);
@@ -801,7 +791,7 @@ export const SellInMetasView: React.FC<SellInMetasViewProps> = ({
                     <div className="px-3.5 pb-3 pt-1 flex flex-wrap gap-1.5">
                       {opts.length === 0 ? (
                         <span className="text-xs text-[#92939E]">
-                          Sem opções. Importe relatórios 03.02.37.
+                          Sem opções disponíveis. Importe a Lista de produto ou relatórios 03.02.37.
                         </span>
                       ) : (
                         opts.map((val) => {

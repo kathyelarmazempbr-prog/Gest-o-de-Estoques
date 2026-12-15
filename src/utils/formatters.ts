@@ -233,3 +233,27 @@ export function pkField(r: Record<string, unknown>, name: string): string {
 export function formatIsoDateBR(s: string): string {
   return s ? s.split('-').reverse().join('/') : '';
 }
+
+export function formatDateTimePartsBR(
+  iso: string | undefined,
+  timeZone?: string
+): { date: string; time: string } | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const tzOpt: Intl.DateTimeFormatOptions = timeZone ? { timeZone } : {};
+  const date = d.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    ...tzOpt,
+  });
+  const time = d.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    ...tzOpt,
+  });
+  return { date, time };
+}
+

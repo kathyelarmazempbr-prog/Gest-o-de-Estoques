@@ -322,3 +322,65 @@ export function subtMeta(f: MetaRestrictions, prodDescMap: Record<string, string
   }
   return p.length ? p.join(' · ') : 'Todos os produtos';
 }
+
+export function getMetaChipOptions(params: {
+  enrichedNotes: EnrichedNote[];
+  lista: Record<string, ListaEntry>;
+  restrictions: MetaRestrictions;
+  dims?: MetaDimKey[];
+}): Record<MetaDimKey, string[]> {
+  const {
+    enrichedNotes,
+    lista,
+    restrictions,
+    dims = ['g', 's', 'gr', 'rt', 'e'],
+  } = params;
+
+  const out: Record<MetaDimKey, string[]> = {
+    g: [],
+    s: [],
+    gr: [],
+    rt: [],
+    e: [],
+    m: [],
+    o: [],
+    p: [],
+  };
+
+  const catalogRows: EnrichedNote[] = Object.entries(lista).map(([cod, l]) => ({
+    op: 0,
+    dt: '',
+    nf: 0,
+    orig: '',
+    cod,
+    desc: '',
+    un: '',
+    q: 0,
+    v: 0,
+    f: null,
+    g: l.c || 'SEM CATEGORIA',
+    s: l.s || NI,
+    gr: l.gr || NI,
+    rt: l.rt || NI,
+    e: l.e || NI,
+    pl: l.pl ?? null,
+    m: l.m || '',
+  }));
+
+  const pool = [...enrichedNotes, ...catalogRows];
+
+  dims.forEach((d) => {
+    const fCopy: MetaRestrictions = { ...restrictions, [d]: [] };
+    const set = new Set<string>(restrictions[d] || []);
+    pool.forEach((r) => {
+      if (hitMeta(r, fCopy)) {
+        const val = dimVal(r, d);
+        if (val) set.add(val);
+      }
+    });
+    out[d] = [...set].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  });
+
+  return out;
+}
+

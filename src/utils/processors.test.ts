@@ -9,6 +9,7 @@ import {
   detectSellInFileKind,
   emptyRestrictions,
   enrichNote,
+  getMetaChipOptions,
   getMetaPeriodInfo,
 } from './sellInProcessor';
 
@@ -225,6 +226,76 @@ test('Sell-In enrichment, aggregation, monthly grouping, and goal progress', () 
   assert.equal(pInfo?.st, 'run');
   assert.equal(pInfo?.dec, 14);
   assert.equal(pInfo?.rem, 18);
+});
+
+test('getMetaChipOptions populates all 5 restriction dimensions from Lista de produto even without 03.02.37 notes', () => {
+  const lista = {
+    '982': {
+      c: 'CERVEJA',
+      m: 'Skol',
+      s: 'PILSNER',
+      gr: 'CORE',
+      rt: 'RETORNÁVEL',
+      e: '600ML',
+      pl: 100,
+    },
+    '2010': {
+      c: 'NAB',
+      m: 'Guaraná',
+      s: 'REFRIGERANTE',
+      gr: 'SABORES',
+      rt: 'DESCARTÁVEL',
+      e: 'LATA 350ML',
+      pl: 150,
+    },
+  };
+
+  // Empty 03.02.37 notes: still populates all dimensions from Lista
+  const allOpts = getMetaChipOptions({
+    enrichedNotes: [],
+    lista,
+    restrictions: emptyRestrictions(),
+  });
+  assert.deepEqual(allOpts.g, ['CERVEJA', 'NAB']);
+  assert.deepEqual(allOpts.s, ['PILSNER', 'REFRIGERANTE']);
+  assert.deepEqual(allOpts.gr, ['CORE', 'SABORES']);
+  assert.deepEqual(allOpts.rt, ['DESCARTÁVEL', 'RETORNÁVEL']);
+  assert.deepEqual(allOpts.e, ['600ML', 'LATA 350ML']);
+
+  // Cascading filter: selecting CERVEJA narrows dependent dimensions while preserving g choices
+  const filteredOpts = getMetaChipOptions({
+    enrichedNotes: [],
+    lista,
+    restrictions: { ...emptyRestrictions(), g: ['CERVEJA'] },
+  });
+  assert.deepEqual(filteredOpts.g, ['CERVEJA', 'NAB']);
+  assert.deepEqual(filteredOpts.s, ['PILSNER']);
+  assert.deepEqual(filteredOpts.gr, ['CORE']);
+  assert.deepEqual(filteredOpts.rt, ['RETORNÁVEL']);
+  assert.deepEqual(filteredOpts.e, ['600ML']);
+
+  // Notes without 01.11 factor (f: null) also contribute dimensions when merged with Lista
+  const unfactoredNote = enrichNote(
+    { op: 251, dt: '2026-12-10', nf: 9, orig: 'BR16', cod: '3001', desc: 'BEATS', un: 'CX', q: 10, v: 500 },
+    {},
+    {
+      '3001': {
+        c: 'MATCH',
+        m: 'Beats',
+        s: 'RTD',
+        gr: 'INOVAÇÃO',
+        rt: 'DESCARTÁVEL',
+        e: 'LONG NECK',
+        pl: 120,
+      },
+    }
+  );
+  const mergedOpts = getMetaChipOptions({
+    enrichedNotes: [unfactoredNote],
+    lista,
+    restrictions: emptyRestrictions(),
+  });
+  assert.deepEqual(mergedOpts.g, ['CERVEJA', 'MATCH', 'NAB']);
 });
 
 import {

@@ -36,14 +36,13 @@ import {
   SectionId,
   SellInMeta,
   SkuItem,
-  StockFilters,
   ToosBaseRow,
   UserProfile,
   UserRole,
   WorkspaceMeta,
   WorkspaceSnapshot,
 } from './types/dashboard';
-import { acharColuna, cnCategory, dataBR, diasUteisAteHoje, fmt } from './utils/formatters';
+import { acharColuna, cnCategory, dataBR, diasUteisAteHoje, fmt, formatDateTimePartsBR } from './utils/formatters';
 import {
   processFabricaData,
   processProducaoData,
@@ -95,22 +94,22 @@ import { ToosView } from './components/ToosView';
 import { SellInPanelView } from './components/SellInPanelView';
 import { SellInMonthlyView } from './components/SellInMonthlyView';
 import { SellInMetasView } from './components/SellInMetasView';
-import { SellInProductDimKey, SellInProductFilters } from './components/SellInSharedFilters';
+import { SellInProductDimKey } from './components/SellInSharedFilters';
 import { UserManagementModal } from './components/UserManagementModal';
-
-const EMPTY_STOCK_FILTERS: StockFilters = {
-  busca: '',
-  status: [],
-  abc: [],
-  fabrica: [],
-  embalagem: [],
-  marketplace: [],
-  marca: [],
-  grupo: [],
-  categoria: [],
-  cestaStockOut: [],
-  diasEst: [],
-};
+import {
+  clearSellInAllFiltersForTab,
+  clearSellInProductFiltersForTab,
+  clearStockFilterForTab,
+  createInitialSellInFiltersByTab,
+  createInitialStockFiltersByTab,
+  SellInFilterTabId,
+  SellInTabFilters,
+  StockFilterTabId,
+  updateSellInFabForTab,
+  updateSellInProductFilterForTab,
+  updateStockFilterForTab,
+} from './utils/tabFilters';
+import type { StockFilters } from './types/dashboard';
 
 const EMPTY_FABRICA: FabricaProcessed = {
   dadosFab: [],
@@ -132,14 +131,6 @@ const EMPTY_FILES: ImportFilesState = {
   fileProducao: null,
   fileDemanda: null,
   sellInNotes: [],
-};
-
-const EMPTY_SELLIN_PF: SellInProductFilters = {
-  g: [],
-  s: [],
-  gr: [],
-  rt: [],
-  e: [],
 };
 
 const SECTION_TITLES: Record<SectionId, { group: string; title: string }> = {
@@ -252,7 +243,9 @@ export default function App() {
   const [fabrica, setFabrica] = useState<FabricaProcessed>(EMPTY_FABRICA);
   const [prodMap, setProdMap] = useState<Record<string, ProductionEntry[]>>({});
   const [prodMsg, setProdMsg] = useState('');
-  const [stockFilters, setStockFilters] = useState<StockFilters>(EMPTY_STOCK_FILTERS);
+  const [stockFiltersByTab, setStockFiltersByTab] = useState<
+    Record<StockFilterTabId, StockFilters>
+  >(createInitialStockFiltersByTab);
   const [toosBaseRows, setToosBaseRows] = useState<ToosBaseRow[]>([]);
   const [toosDemOverrides, setToosDemOverrides] = useState<Record<number, string>>({});
 
@@ -261,8 +254,9 @@ export default function App() {
   const [hecto, setHecto] = useState<Record<string, HectoEntry>>({});
   const [lista, setLista] = useState<Record<string, ListaEntry>>({});
   const [noteFiles, setNoteFiles] = useState<NoteFileMeta[]>([]);
-  const [sellInFab, setSellInFab] = useState<string[]>([]);
-  const [sellInPF, setSellInPF] = useState<SellInProductFilters>(EMPTY_SELLIN_PF);
+  const [sellInFiltersByTab, setSellInFiltersByTab] = useState<
+    Record<SellInFilterTabId, SellInTabFilters>
+  >(createInitialSellInFiltersByTab);
 
   // Metas State (persisted in Firestore)
   const [metas, setMetas] = useState<SellInMeta[]>([]);
@@ -1353,13 +1347,12 @@ export default function App() {
     setProdMap({});
     setProdMsg('');
     setToosBaseRows([]);
-    setStockFilters(EMPTY_STOCK_FILTERS);
+    setStockFiltersByTab(createInitialStockFiltersByTab());
     setNotes([]);
     setHecto(nextHecto);
     setLista(nextLista);
     setNoteFiles([]);
-    setSellInFab([]);
-    setSellInPF(EMPTY_SELLIN_PF);
+    setSellInFiltersByTab(createInitialSellInFiltersByTab());
     setFiles(EMPTY_FILES);
     setStockStatus({
       text: 'Diários limpos. Selecione os relatórios diários de estoque.',
@@ -1504,6 +1497,8 @@ export default function App() {
     setLista({});
     setSavedRefs({ lista: null, cad0111: null });
     setDailyReportsMeta({});
+    setStockFiltersByTab(createInitialStockFiltersByTab());
+    setSellInFiltersByTab(createInitialSellInFiltersByTab());
     dailyReportsCacheRef.current = {};
     void checkBootstrapStatus().then(setAuthStatus).catch(() => {});
   };
@@ -1566,11 +1561,6 @@ export default function App() {
   ];
 
   const currentMeta = SECTION_TITLES[section];
-  const isStockSection =
-    section === 'estoque-central' ||
-    section === 'estoque-custo' ||
-    section === 'estoque-fabrica';
-  const isSellInSection = section === 'sellin-painel' || section === 'sellin-mensal';
 
   const hasData =
     skus.length > 0 ||
@@ -1579,33 +1569,39 @@ export default function App() {
     fabrica.dadosFab.length > 0;
 
   const activeFilterTags = useMemo(() => {
-    if (isStockSection) {
+    if (
+      section === 'estoque-central' ||
+      section === 'estoque-custo' ||
+      section === 'estoque-fabrica'
+    ) {
+      const f = stockFiltersByTab[section];
       return [
-        ...(stockFilters.busca.trim() ? [`Busca: ${stockFilters.busca.trim()}`] : []),
-        ...stockFilters.status,
-        ...stockFilters.abc.map((a) => `Curva ${a}`),
-        ...stockFilters.fabrica,
-        ...stockFilters.embalagem,
-        ...stockFilters.marca,
-        ...stockFilters.grupo,
-        ...stockFilters.categoria,
-        ...stockFilters.marketplace.map((v) => `Mkt ${v}`),
-        ...stockFilters.cestaStockOut.map((v) => `Cesta ${v}`),
-        ...stockFilters.diasEst.map((d) => `${d}d`),
+        ...(f.busca.trim() ? [`Busca: ${f.busca.trim()}`] : []),
+        ...f.status,
+        ...f.abc.map((a) => `Curva ${a}`),
+        ...f.fabrica,
+        ...f.embalagem,
+        ...f.marca,
+        ...f.grupo,
+        ...f.categoria,
+        ...f.marketplace.map((v) => `Mkt ${v}`),
+        ...f.cestaStockOut.map((v) => `Cesta ${v}`),
+        ...f.diasEst.map((d) => `${d}d`),
       ];
     }
-    if (isSellInSection) {
+    if (section === 'sellin-painel' || section === 'sellin-mensal') {
+      const sf = sellInFiltersByTab[section];
       return [
-        ...sellInFab,
-        ...sellInPF.g.map((v) => cnCategory(v)),
-        ...sellInPF.s,
-        ...sellInPF.gr,
-        ...sellInPF.rt,
-        ...sellInPF.e,
+        ...sf.fab,
+        ...sf.pf.g.map((v) => cnCategory(v)),
+        ...sf.pf.s,
+        ...sf.pf.gr,
+        ...sf.pf.rt,
+        ...sf.pf.e,
       ];
     }
     return [];
-  }, [isStockSection, isSellInSection, stockFilters, sellInFab, sellInPF]);
+  }, [section, stockFiltersByTab, sellInFiltersByTab]);
 
   const pageSubtitle = useMemo(() => {
     if (section === 'estoque-central' || section === 'estoque-custo') {
@@ -1925,12 +1921,16 @@ export default function App() {
               }`}
             >
               <span>{importSummaryText}</span>
-              {workspaceMeta.updatedAt && (
-                <span className="text-[#92939E] ml-1.5">
-                  · {workspaceMeta.updatedAt.slice(0, 10).split('-').reverse().join('/')} às{' '}
-                  {workspaceMeta.updatedAt.slice(11, 16)}
-                </span>
-              )}
+              {(() => {
+                const updatedParts = formatDateTimePartsBR(workspaceMeta.updatedAt);
+                return (
+                  updatedParts && (
+                    <span className="text-[#92939E] ml-1.5">
+                      · {updatedParts.date} às {updatedParts.time}
+                    </span>
+                  )
+                );
+              })()}
               {workspaceMeta.updatedBy && (
                 <span className="text-[#92939E] ml-1">por {workspaceMeta.updatedBy}</span>
               )}
@@ -2008,11 +2008,16 @@ export default function App() {
             title={importSummaryText}
           >
             {importSummaryText}
-            {workspaceMeta.updatedAt && (
-              <span className="text-[#92939E] ml-2 text-[11px]">
-                · importado em {workspaceMeta.updatedAt.slice(0, 10).split('-').reverse().join('/')} às {workspaceMeta.updatedAt.slice(11, 16)}
-              </span>
-            )}
+            {(() => {
+              const updatedParts = formatDateTimePartsBR(workspaceMeta.updatedAt);
+              return (
+                updatedParts && (
+                  <span className="text-[#92939E] ml-2 text-[11px]">
+                    · importado em {updatedParts.date} às {updatedParts.time}
+                  </span>
+                )
+              );
+            })()}
             {workspaceMeta.updatedBy && (
               <span className="text-[#92939E] ml-1.5 text-[11px]">
                 por {workspaceMeta.updatedBy}
@@ -2092,10 +2097,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  if (isStockSection) setStockFilters(EMPTY_STOCK_FILTERS);
-                  else if (isSellInSection) {
-                    setSellInFab([]);
-                    setSellInPF(EMPTY_SELLIN_PF);
+                  if (
+                    section === 'estoque-central' ||
+                    section === 'estoque-custo' ||
+                    section === 'estoque-fabrica'
+                  ) {
+                    setStockFiltersByTab((prev) => clearStockFilterForTab(prev, section));
+                  } else if (section === 'sellin-painel' || section === 'sellin-mensal') {
+                    setSellInFiltersByTab((prev) => clearSellInAllFiltersForTab(prev, section));
                   }
                 }}
                 className="bt"
@@ -2133,9 +2142,17 @@ export default function App() {
             {section === 'estoque-central' && (
               <StockCentralView
                 dados={skus}
-                filters={stockFilters}
-                onFiltersChange={setStockFilters}
-                onClearFilters={() => setStockFilters(EMPTY_STOCK_FILTERS)}
+                filters={stockFiltersByTab['estoque-central']}
+                onFiltersChange={(next) =>
+                  setStockFiltersByTab((prev) =>
+                    updateStockFilterForTab(prev, 'estoque-central', next)
+                  )
+                }
+                onClearFilters={() =>
+                  setStockFiltersByTab((prev) =>
+                    clearStockFilterForTab(prev, 'estoque-central')
+                  )
+                }
                 filterOptions={stockFilterOptions}
                 onOpenImport={() => setImportOpen(true)}
                 canEdit={canEdit}
@@ -2145,9 +2162,17 @@ export default function App() {
         {section === 'estoque-custo' && (
           <StockCostView
             dados={skus}
-            filters={stockFilters}
-            onFiltersChange={setStockFilters}
-            onClearFilters={() => setStockFilters(EMPTY_STOCK_FILTERS)}
+            filters={stockFiltersByTab['estoque-custo']}
+            onFiltersChange={(next) =>
+              setStockFiltersByTab((prev) =>
+                updateStockFilterForTab(prev, 'estoque-custo', next)
+              )
+            }
+            onClearFilters={() =>
+              setStockFiltersByTab((prev) =>
+                clearStockFilterForTab(prev, 'estoque-custo')
+              )
+            }
             filterOptions={stockFilterOptions}
             onOpenImport={() => setImportOpen(true)}
             canEdit={canEdit}
@@ -2160,9 +2185,17 @@ export default function App() {
             fabrica={fabrica}
             prodMap={prodMap}
             prodMsg={prodMsg}
-            filters={stockFilters}
-            onFiltersChange={setStockFilters}
-            onClearFilters={() => setStockFilters(EMPTY_STOCK_FILTERS)}
+            filters={stockFiltersByTab['estoque-fabrica']}
+            onFiltersChange={(next) =>
+              setStockFiltersByTab((prev) =>
+                updateStockFilterForTab(prev, 'estoque-fabrica', next)
+              )
+            }
+            onClearFilters={() =>
+              setStockFiltersByTab((prev) =>
+                clearStockFilterForTab(prev, 'estoque-fabrica')
+              )
+            }
             filterOptions={stockFilterOptions}
             onOpenImport={() => setImportOpen(true)}
             canEdit={canEdit}
@@ -2202,13 +2235,23 @@ export default function App() {
             hecto={hecto}
             lista={lista}
             metas={metas}
-            selectedFab={sellInFab}
-            onFabChange={setSellInFab}
-            productFilters={sellInPF}
-            onProductFilterChange={(dim: SellInProductDimKey, next: string[]) =>
-              setSellInPF((prev) => ({ ...prev, [dim]: next }))
+            selectedFab={sellInFiltersByTab['sellin-painel'].fab}
+            onFabChange={(next) =>
+              setSellInFiltersByTab((prev) =>
+                updateSellInFabForTab(prev, 'sellin-painel', next)
+              )
             }
-            onClearProductFilters={() => setSellInPF(EMPTY_SELLIN_PF)}
+            productFilters={sellInFiltersByTab['sellin-painel'].pf}
+            onProductFilterChange={(dim: SellInProductDimKey, next: string[]) =>
+              setSellInFiltersByTab((prev) =>
+                updateSellInProductFilterForTab(prev, 'sellin-painel', dim, next)
+              )
+            }
+            onClearProductFilters={() =>
+              setSellInFiltersByTab((prev) =>
+                clearSellInProductFiltersForTab(prev, 'sellin-painel')
+              )
+            }
             onOpenImport={() => setImportOpen(true)}
             canEdit={canEdit}
           />
@@ -2219,13 +2262,23 @@ export default function App() {
             notes={notes}
             hecto={hecto}
             lista={lista}
-            selectedFab={sellInFab}
-            onFabChange={setSellInFab}
-            productFilters={sellInPF}
-            onProductFilterChange={(dim: SellInProductDimKey, next: string[]) =>
-              setSellInPF((prev) => ({ ...prev, [dim]: next }))
+            selectedFab={sellInFiltersByTab['sellin-mensal'].fab}
+            onFabChange={(next) =>
+              setSellInFiltersByTab((prev) =>
+                updateSellInFabForTab(prev, 'sellin-mensal', next)
+              )
             }
-            onClearProductFilters={() => setSellInPF(EMPTY_SELLIN_PF)}
+            productFilters={sellInFiltersByTab['sellin-mensal'].pf}
+            onProductFilterChange={(dim: SellInProductDimKey, next: string[]) =>
+              setSellInFiltersByTab((prev) =>
+                updateSellInProductFilterForTab(prev, 'sellin-mensal', dim, next)
+              )
+            }
+            onClearProductFilters={() =>
+              setSellInFiltersByTab((prev) =>
+                clearSellInProductFiltersForTab(prev, 'sellin-mensal')
+              )
+            }
             onOpenImport={() => setImportOpen(true)}
             canEdit={canEdit}
           />
