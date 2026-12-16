@@ -574,35 +574,31 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
               <table className="glass-table">
               <thead>
                 <tr>
-                  {renderSortHeader('sku', 'Cód.', 'left')}
-                  {renderSortHeader('produto', 'Produto', 'left')}
-                  {renderSortHeader('status', 'Status', 'center')}
+                  {renderSortHeader('sku', 'COD', 'left')}
+                  {renderSortHeader('produto', 'PRODUTO', 'left')}
+                  {renderSortHeader('status', 'STATUS', 'center')}
                   {renderSortHeader(
                     'abc',
-                    'Curva',
+                    'CURVA',
                     'center',
                     'Curva ABC: A = 80% do volume, B = próximos 15%, C = últimos 5%'
                   )}
-                  {renderSortHeader('diasEst', 'Cobertura')}
+                  {showAllCols && renderSortHeader('disponivel', 'DISP')}
+                  {showAllCols && renderSortHeader('hecto', 'HL')}
+                  {renderSortHeader('paletes', 'PL')}
+                  {showAllCols && renderSortHeader('trans', 'TRÂNSITO')}
+                  {showAllCols && renderSortHeader('vendaMedia', 'VM')}
+                  {renderSortHeader('diasEst', 'DIAS EST')}
+                  {showAllCols && renderSortHeader('min', 'MIN')}
+                  {showAllCols && renderSortHeader('max', 'MAX')}
+                  {showAllCols && renderSortHeader('saidaDia', 'SAIDA DO DIA')}
+                  {showAllCols && renderSortHeader('entregaDia', 'ENTREGA')}
+                  {showAllCols && renderSortHeader('saldoFinal', 'SALDO', 'right', 'Disponível − saída + trânsito')}
                   {renderSortHeader(
                     'sugestaoPuxada',
-                    'Puxar (PL)',
+                    'NECESSIDADE',
                     'right',
                     '(venda média × dias mín − saldo) ÷ caixas por palete'
-                  )}
-                  {renderSortHeader('saldoFinal', 'Saldo (cx)', 'right', 'Disponível − saída + trânsito')}
-                  {renderSortHeader('vendaMedia', 'Venda/dia')}
-                  {renderSortHeader('trans', 'Trânsito')}
-                  {renderSortHeader('saidaDia', 'Saída dia')}
-                  {renderSortHeader('disponivel', 'Disp. (cx)')}
-                  {showAllCols && (
-                    <>
-                      {renderSortHeader('entregaDia', 'Entrega')}
-                      {renderSortHeader('paletes', 'Paletes')}
-                      {renderSortHeader('hecto', 'HL')}
-                      {renderSortHeader('min', 'Mín.')}
-                      {renderSortHeader('max', 'Máx.')}
-                    </>
                   )}
                 </tr>
               </thead>
@@ -631,6 +627,27 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
                       >
                         {x.abc}
                       </td>
+                      {showAllCols && (
+                        <td className="text-right tabular-nums text-[#F5F5F7]/85">
+                          {fmt(x.disponivel)}
+                        </td>
+                      )}
+                      {showAllCols && (
+                        <td className="text-right tabular-nums text-[#F5F5F7]/85">
+                          {fmt(x.hecto, 1)}
+                        </td>
+                      )}
+                      <td className="text-right tabular-nums text-[#F5F5F7]/85">
+                        {fmt(x.paletes, 1)}
+                      </td>
+                      {showAllCols && (
+                        <td className="text-right tabular-nums text-[#F5F5F7]/85">{fmt(x.trans)}</td>
+                      )}
+                      {showAllCols && (
+                        <td className="text-right tabular-nums text-[#F5F5F7]/85">
+                          {fmt(x.vendaMedia)}
+                        </td>
+                      )}
                       <td className="text-right tabular-nums">
                         {x.vendaMedia > 0 ? (
                           <div className="inline-flex flex-col items-end gap-0.5">
@@ -655,41 +672,34 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
                           '—'
                         )}
                       </td>
+                      {showAllCols && (
+                        <td className="text-right tabular-nums text-[#92939E]">{fmt(x.min)}</td>
+                      )}
+                      {showAllCols && (
+                        <td className="text-right tabular-nums text-[#92939E]">{fmt(x.max)}</td>
+                      )}
+                      {showAllCols && (
+                        <td className="text-right tabular-nums text-[#F5F5F7]/85">
+                          {fmt(x.saidaDia)}
+                        </td>
+                      )}
+                      {showAllCols && (
+                        <td className="text-right tabular-nums text-[#92939E]">
+                          {fmt(x.entregaDia)}
+                        </td>
+                      )}
+                      {showAllCols && (
+                        <td
+                          className={`text-right tabular-nums font-semibold ${
+                            x.saldoFinal < 0 ? 'text-[#FF8FA3]' : 'text-[#F5F5F7]'
+                          }`}
+                        >
+                          {fmt(x.saldoFinal)}
+                        </td>
+                      )}
                       <td className="text-right tabular-nums font-bold text-[#22D3EE]">
                         {x.sugestaoPuxada > 0 ? fmt(x.sugestaoPuxada) : '—'}
                       </td>
-                      <td
-                        className={`text-right tabular-nums font-semibold ${
-                          x.saldoFinal < 0 ? 'text-[#FF8FA3]' : 'text-[#F5F5F7]'
-                        }`}
-                      >
-                        {fmt(x.saldoFinal)}
-                      </td>
-                      <td className="text-right tabular-nums text-[#F5F5F7]/85">
-                        {fmt(x.vendaMedia)}
-                      </td>
-                      <td className="text-right tabular-nums text-[#F5F5F7]/85">{fmt(x.trans)}</td>
-                      <td className="text-right tabular-nums text-[#F5F5F7]/85">
-                        {fmt(x.saidaDia)}
-                      </td>
-                      <td className="text-right tabular-nums text-[#F5F5F7]/85">
-                        {fmt(x.disponivel)}
-                      </td>
-                      {showAllCols && (
-                        <>
-                          <td className="text-right tabular-nums text-[#92939E]">
-                            {fmt(x.entregaDia)}
-                          </td>
-                          <td className="text-right tabular-nums text-[#92939E]">
-                            {fmt(x.paletes, 1)}
-                          </td>
-                          <td className="text-right tabular-nums text-[#92939E]">
-                            {fmt(x.hecto, 1)}
-                          </td>
-                          <td className="text-right tabular-nums text-[#92939E]">{fmt(x.min)}</td>
-                          <td className="text-right tabular-nums text-[#92939E]">{fmt(x.max)}</td>
-                        </>
-                      )}
                     </tr>
                   );
                 })}
