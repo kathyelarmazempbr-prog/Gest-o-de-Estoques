@@ -64,6 +64,7 @@ import {
 } from './utils/excelIo';
 import { extractCad0111Rows, extractListaProdutosRows } from './utils/referenceStorage';
 import { processToosData } from './utils/toosProcessor';
+import { buildDemoDataset } from './utils/demoData';
 import {
   ALL_DAILY_REPORT_KINDS,
   removeSellInFileEntry,
@@ -398,6 +399,38 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+
+    const isAutostart =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('autostart') === '1';
+
+    if (isAutostart) {
+      const demoUser: UserProfile = {
+        id: 'demo-autostart',
+        name: 'Usuário Demonstração',
+        matricula: 'DEMO',
+        role: 'editor',
+        active: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      const demo = buildDemoDataset();
+      setSkus(demo.skus);
+      setFabrica(demo.fabrica);
+      setProdMap(demo.prodMap);
+      setNotes(demo.notes);
+      setHecto(demo.hecto);
+      setLista(demo.lista);
+      setMetas(demo.metas);
+      setToosBaseRows(demo.toosRows);
+      setIsDemo(true);
+      setCurrentUser(demoUser);
+      setAuthChecking(false);
+      return () => {
+        active = false;
+      };
+    }
+
     const statusPromise = Promise.race([
       checkBootstrapStatus().then((st) => ({ ok: true as const, st })),
       new Promise<{ ok: false; timedOut: true }>((resolve) =>

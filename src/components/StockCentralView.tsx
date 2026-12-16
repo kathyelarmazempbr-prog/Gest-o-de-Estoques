@@ -242,22 +242,22 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
 
   const handleExport = () => {
     const cols: { key: keyof SkuItem; label: string }[] = [
-      { key: 'sku', label: 'Cód.' },
-      { key: 'produto', label: 'Produto' },
-      { key: 'status', label: 'Status' },
-      { key: 'abc', label: 'Curva' },
-      { key: 'diasEst', label: 'Cobertura (dias)' },
-      { key: 'sugestaoPuxada', label: 'Puxar (paletes)' },
-      { key: 'saldoFinal', label: 'Saldo (cx)' },
-      { key: 'vendaMedia', label: 'Venda média/dia' },
-      { key: 'trans', label: 'Trânsito (cx)' },
-      { key: 'saidaDia', label: 'Saída do dia' },
-      { key: 'disponivel', label: 'Disponível (cx)' },
-      { key: 'entregaDia', label: 'Entrega do dia' },
-      { key: 'paletes', label: 'Paletes' },
+      { key: 'sku', label: 'COD' },
+      { key: 'produto', label: 'PRODUTO' },
+      { key: 'status', label: 'STATUS' },
+      { key: 'abc', label: 'CURVA' },
+      { key: 'disponivel', label: 'DISP' },
       { key: 'hecto', label: 'HL' },
-      { key: 'min', label: 'Dias mín.' },
-      { key: 'max', label: 'Dias máx.' },
+      { key: 'paletes', label: 'PL' },
+      { key: 'trans', label: 'TRÂNSITO' },
+      { key: 'vendaMedia', label: 'VM' },
+      { key: 'diasEst', label: 'DIAS EST' },
+      { key: 'min', label: 'MIN' },
+      { key: 'max', label: 'MAX' },
+      { key: 'saidaDia', label: 'SAIDA DO DIA' },
+      { key: 'entregaDia', label: 'ENTREGA' },
+      { key: 'saldoFinal', label: 'SALDO' },
+      { key: 'sugestaoPuxada', label: 'NECESSIDADE' },
     ];
     const csv = buildStockCsv(
       filtered as unknown as Record<string, unknown>[],
@@ -442,14 +442,15 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
                 return (
                   <article
                     key={x.sku}
-                    className="rounded-[16px] border border-white/[0.08] bg-white/[0.025] p-3.5 space-y-3"
+                    className="rounded-[18px] border border-white/[0.08] bg-[#202127]/60 p-3.5 space-y-3 shadow-sm"
                   >
                     <div className="flex items-start justify-between gap-2.5">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#92939E]">
+                          <span className="text-[10px] font-bold text-[#92939E] tracking-wider uppercase">COD</span>
                           <span className="tabular-nums font-bold text-[#B9A5FF]">{x.sku}</span>
                           <span>·</span>
-                          <span className="font-bold text-[#D0C4FF]">Curva {x.abc}</span>
+                          <span className="font-bold text-[#D0C4FF] tracking-wide">CURVA {x.abc}</span>
                           {x.marca && (
                             <>
                               <span>·</span>
@@ -467,9 +468,11 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
                     {x.vendaMedia > 0 && (
                       <div className="space-y-1">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-[#92939E]">Cobertura (mín. {fmt(x.min)}d · máx. {fmt(x.max)}d)</span>
-                          <strong className="tabular-nums text-[#F5F5F7]">
-                            {fmt(Math.max(0, x.diasEst), 0)} dias
+                          <span className="text-[10.5px] font-bold text-[#92939E] tracking-wider uppercase">
+                            DIAS EST <span className="text-[10px] normal-case text-[#92939E]/80 font-normal">(MIN {fmt(x.min)}d · MAX {fmt(x.max)}d)</span>
+                          </span>
+                          <strong className="tabular-nums text-[#F5F5F7] font-bold text-xs">
+                            {fmt(Math.max(0, x.diasEst), 0)}d
                           </strong>
                         </div>
                         <div className="relative w-full h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
@@ -488,68 +491,157 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
                       </div>
                     )}
 
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06] text-xs">
-                      <div>
-                        <span className="block text-[10.5px] text-[#92939E]">Puxar (PL)</span>
-                        <strong className="tabular-nums text-[#22D3EE]">
-                          {x.sugestaoPuxada > 0 ? fmt(x.sugestaoPuxada) : '—'}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className="block text-[10.5px] text-[#92939E]">Saldo (cx)</span>
-                        <strong
-                          className={`tabular-nums ${
-                            x.saldoFinal < 0 ? 'text-[#FF8FA3]' : 'text-[#F5F5F7]'
+                    {!showAllCols ? (
+                      /* Menos colunas: PL, DIAS EST, NECESSIDADE (com COD, PRODUTO, STATUS, CURVA no topo) */
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06]">
+                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.05] p-2.5 flex flex-col justify-between">
+                          <span className="block text-[10px] font-bold text-[#92939E] tracking-wider uppercase">
+                            PL
+                          </span>
+                          <strong className="tabular-nums text-base font-bold text-[#F5F5F7] mt-1">
+                            {fmt(x.paletes, 1)}
+                          </strong>
+                        </div>
+                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.05] p-2.5 flex flex-col justify-between">
+                          <span className="block text-[10px] font-bold text-[#92939E] tracking-wider uppercase">
+                            DIAS EST
+                          </span>
+                          <strong className="tabular-nums text-base font-bold text-[#F5F5F7] mt-1">
+                            {x.vendaMedia > 0 ? `${fmt(Math.max(0, x.diasEst), 0)}d` : '—'}
+                          </strong>
+                        </div>
+                        <div
+                          className={`rounded-xl p-2.5 flex flex-col justify-between ${
+                            x.sugestaoPuxada > 0
+                              ? 'bg-[#22D3EE]/[0.10] border border-[#22D3EE]/35'
+                              : 'bg-white/[0.03] border border-white/[0.05]'
                           }`}
                         >
-                          {fmt(x.saldoFinal)}
-                        </strong>
+                          <span className="block text-[10px] font-bold text-[#22D3EE] tracking-wider uppercase">
+                            NECESSIDADE
+                          </span>
+                          <strong className="tabular-nums text-base font-extrabold text-[#22D3EE] mt-1">
+                            {x.sugestaoPuxada > 0 ? fmt(x.sugestaoPuxada) : '—'}
+                          </strong>
+                        </div>
                       </div>
-                      <div>
-                        <span className="block text-[10.5px] text-[#92939E]">Venda/dia</span>
-                        <strong className="tabular-nums text-[#F5F5F7]/90">
-                          {fmt(x.vendaMedia)}
-                        </strong>
+                    ) : (
+                      /* Todas as colunas ordenadas: DISP, HL, PL, TRÂNSITO, VM, DIAS EST, MIN, MAX, SAIDA DO DIA, ENTREGA, SALDO, NECESSIDADE */
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06]">
+                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.05] p-2 flex flex-col justify-between">
+                          <span className="block text-[10px] font-bold text-[#92939E] tracking-wider uppercase">
+                            DISP
+                          </span>
+                          <strong className="tabular-nums text-xs font-semibold text-[#F5F5F7] mt-0.5">
+                            {fmt(x.disponivel)}
+                          </strong>
+                        </div>
+                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.05] p-2 flex flex-col justify-between">
+                          <span className="block text-[10px] font-bold text-[#92939E] tracking-wider uppercase">
+                            HL
+                          </span>
+                          <strong className="tabular-nums text-xs font-semibold text-[#F5F5F7] mt-0.5">
+                            {fmt(x.hecto, 1)}
+                          </strong>
+                        </div>
+                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.05] p-2 flex flex-col justify-between">
+                          <span className="block text-[10px] font-bold text-[#92939E] tracking-wider uppercase">
+                            PL
+                          </span>
+                          <strong className="tabular-nums text-xs font-semibold text-[#F5F5F7] mt-0.5">
+                            {fmt(x.paletes, 1)}
+                          </strong>
+                        </div>
+                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.05] p-2 flex flex-col justify-between">
+                          <span className="block text-[10px] font-bold text-[#92939E] tracking-wider uppercase">
+                            TRÂNSITO
+                          </span>
+                          <strong className="tabular-nums text-xs font-semibold text-[#F5F5F7] mt-0.5">
+                            {fmt(x.trans)}
+                          </strong>
+                        </div>
+                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.05] p-2 flex flex-col justify-between">
+                          <span className="block text-[10px] font-bold text-[#92939E] tracking-wider uppercase">
+                            VM
+                          </span>
+                          <strong className="tabular-nums text-xs font-semibold text-[#F5F5F7] mt-0.5">
+                            {fmt(x.vendaMedia)}
+                          </strong>
+                        </div>
+                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.05] p-2 flex flex-col justify-between">
+                          <span className="block text-[10px] font-bold text-[#92939E] tracking-wider uppercase">
+                            DIAS EST
+                          </span>
+                          <strong className="tabular-nums text-xs font-semibold text-[#F5F5F7] mt-0.5">
+                            {x.vendaMedia > 0 ? `${fmt(Math.max(0, x.diasEst), 0)}d` : '—'}
+                          </strong>
+                        </div>
+                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.05] p-2 flex flex-col justify-between">
+                          <span className="block text-[10px] font-bold text-[#92939E] tracking-wider uppercase">
+                            MIN
+                          </span>
+                          <strong className="tabular-nums text-xs font-semibold text-[#92939E] mt-0.5">
+                            {fmt(x.min)}
+                          </strong>
+                        </div>
+                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.05] p-2 flex flex-col justify-between">
+                          <span className="block text-[10px] font-bold text-[#92939E] tracking-wider uppercase">
+                            MAX
+                          </span>
+                          <strong className="tabular-nums text-xs font-semibold text-[#92939E] mt-0.5">
+                            {fmt(x.max)}
+                          </strong>
+                        </div>
+                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.05] p-2 flex flex-col justify-between">
+                          <span className="block text-[10px] font-bold text-[#92939E] tracking-wider uppercase">
+                            SAIDA DO DIA
+                          </span>
+                          <strong className="tabular-nums text-xs font-semibold text-[#F5F5F7] mt-0.5">
+                            {fmt(x.saidaDia)}
+                          </strong>
+                        </div>
+                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.05] p-2 flex flex-col justify-between">
+                          <span className="block text-[10px] font-bold text-[#92939E] tracking-wider uppercase">
+                            ENTREGA
+                          </span>
+                          <strong className="tabular-nums text-xs font-semibold text-[#92939E] mt-0.5">
+                            {fmt(x.entregaDia)}
+                          </strong>
+                        </div>
+                        <div
+                          className={`rounded-xl p-2 flex flex-col justify-between ${
+                            x.saldoFinal < 0
+                              ? 'bg-[#FF8FA3]/[0.10] border border-[#FF8FA3]/35'
+                              : 'bg-white/[0.03] border border-white/[0.05]'
+                          }`}
+                        >
+                          <span className="block text-[10px] font-bold text-[#92939E] tracking-wider uppercase">
+                            SALDO
+                          </span>
+                          <strong
+                            className={`tabular-nums text-xs font-bold mt-0.5 ${
+                              x.saldoFinal < 0 ? 'text-[#FF8FA3]' : 'text-[#F5F5F7]'
+                            }`}
+                          >
+                            {fmt(x.saldoFinal)}
+                          </strong>
+                        </div>
+                        <div
+                          className={`rounded-xl p-2 flex flex-col justify-between ${
+                            x.sugestaoPuxada > 0
+                              ? 'bg-[#22D3EE]/[0.10] border border-[#22D3EE]/35'
+                              : 'bg-white/[0.03] border border-white/[0.05]'
+                          }`}
+                        >
+                          <span className="block text-[10px] font-bold text-[#22D3EE] tracking-wider uppercase">
+                            NECESSIDADE
+                          </span>
+                          <strong className="tabular-nums text-xs font-extrabold text-[#22D3EE] mt-0.5">
+                            {x.sugestaoPuxada > 0 ? fmt(x.sugestaoPuxada) : '—'}
+                          </strong>
+                        </div>
                       </div>
-                      <div>
-                        <span className="block text-[10.5px] text-[#92939E]">Disp. (cx)</span>
-                        <strong className="tabular-nums text-[#F5F5F7]/90">
-                          {fmt(x.disponivel)}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className="block text-[10.5px] text-[#92939E]">Trânsito</span>
-                        <strong className="tabular-nums text-[#F5F5F7]/90">{fmt(x.trans)}</strong>
-                      </div>
-                      <div>
-                        <span className="block text-[10.5px] text-[#92939E]">Saída dia</span>
-                        <strong className="tabular-nums text-[#F5F5F7]/90">
-                          {fmt(x.saidaDia)}
-                        </strong>
-                      </div>
-                      {showAllCols && (
-                        <>
-                          <div>
-                            <span className="block text-[10.5px] text-[#92939E]">Entrega</span>
-                            <strong className="tabular-nums text-[#92939E]">
-                              {fmt(x.entregaDia)}
-                            </strong>
-                          </div>
-                          <div>
-                            <span className="block text-[10.5px] text-[#92939E]">Paletes</span>
-                            <strong className="tabular-nums text-[#92939E]">
-                              {fmt(x.paletes, 1)}
-                            </strong>
-                          </div>
-                          <div>
-                            <span className="block text-[10.5px] text-[#92939E]">HL</span>
-                            <strong className="tabular-nums text-[#92939E]">
-                              {fmt(x.hecto, 1)}
-                            </strong>
-                          </div>
-                        </>
-                      )}
-                    </div>
+                    )}
                   </article>
                 );
               })}
