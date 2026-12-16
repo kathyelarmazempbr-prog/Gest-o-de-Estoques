@@ -1,6 +1,6 @@
 {
-  "name": "Pau Brasil Gestão de Estoques",
-  "description": "Plataforma executiva unificada para gestão de estoque central, custo de estoque, disponibilidade em fábrica, sell-in em hectolitros e acompanhamento de metas da Pau Brasil.",
+  "name": "Pau Brasil Guarabira · Gestão de Estoque",
+  "description": "Plataforma executiva unificada para gestão de estoque central, custo de estoque, disponibilidade em fábrica, sell-in em hectolitros e acompanhamento de metas da Pau Brasil Guarabira.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
