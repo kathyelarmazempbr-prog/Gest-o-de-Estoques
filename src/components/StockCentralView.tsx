@@ -297,16 +297,25 @@ export const StockCentralView: React.FC<StockCentralViewProps> = ({
       {/* Executive KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
         {[
-          { label: 'SKUs críticos', val: fmt(kpis.criticos), color: '#FF8FA3' },
-          { label: 'Cobertura (dias)', val: fmt(kpis.cobertura, 1), color: '#B9A5FF' },
-          { label: 'Puxada (PL)', val: fmt(kpis.puxadaPl), color: '#FBBF24' },
-          { label: 'Estoque (HL)', val: fmt(kpis.estHl), color: '#22D3EE' },
-          { label: 'Estoque (PL)', val: fmt(kpis.estPl), color: '#D0C4FF' },
-          { label: 'Estoque (CX)', val: fmt(kpis.estCx), color: '#65DDA5' },
+          { label: 'ESTOQUE HL', val: fmt(kpis.estHl, 1), color: '#22D3EE' },
+          { label: 'COBERTURA DE DIAS', val: fmt(kpis.cobertura, 1), color: '#B9A5FF' },
+          { label: 'ESTOQUE PL', val: fmt(kpis.estPl, 1), color: '#D0C4FF' },
+          { label: 'QTDE DE SKUS', val: fmt(filtered.length), color: '#65DDA5' },
+          { label: 'QTDE DE SKUS CRITICOS', val: fmt(kpis.criticos), color: '#FF8FA3' },
+          {
+            label: 'OCUPAÇÃO DE ESTOQUE',
+            val: `${fmt((kpis.estHl / 10000) * 100, 1)}%`,
+            color: '#FBBF24',
+            title: 'Estoque HL dividido por 10.000 em porcentagem',
+          },
         ].map((item) => (
-          <div key={item.label} className="glass-card kpi-card px-3 py-3 sm:px-4 sm:py-4">
+          <div
+            key={item.label}
+            title={item.title}
+            className="glass-card kpi-card px-3 py-3 sm:px-4 sm:py-4"
+          >
             <div
-              className="text-[12px] sm:text-[13px] font-bold tracking-[0.01em] leading-snug"
+              className="text-[11.5px] sm:text-[12.5px] font-bold tracking-[0.01em] leading-snug"
               style={{ color: item.color }}
             >
               {item.label}
