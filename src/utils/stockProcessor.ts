@@ -222,7 +222,7 @@ export function processStockData(payload: StockInputPayload): SkuItem[] {
       custoRaw.slice(hi + 1).forEach((l) => {
         const k = chave(l[best]);
         const v = numeroBR(l[ci]);
-        if (k && v > 0 && !mapCus.has(k)) mapCus.set(k, v);
+        if (k && v > 0 && !mapCus.has(k)) mapCus.set(k, Math.round(v * 100) / 100);
       });
     }
   }
@@ -326,9 +326,9 @@ export function processStockData(payload: StockInputPayload): SkuItem[] {
       abcAcum: 100,
       cxPallet,
       fatorHecto,
-      custo,
-      valorDisp: disponivel * custo,
-      valorVendaDia: vendaMedia * custo,
+      custo: Math.round((custo || 0) * 100) / 100,
+      valorDisp: Math.round(disponivel * (Math.round((custo || 0) * 100) / 100) * 100) / 100,
+      valorVendaDia: Math.round(vendaMedia * (Math.round((custo || 0) * 100) / 100) * 100) / 100,
       pctValor: 0,
       necessidadeCx: Math.max(0, vendaMedia * min - saldoFinal),
     });

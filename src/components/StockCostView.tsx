@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, FileSpreadsheet } from 'lucide-react';
 import { SkuItem, StockFilters, StockStatus } from '../types/dashboard';
-import { brl, brl2, fmt } from '../utils/formatters';
+import { brl2, fmt } from '../utils/formatters';
 import { buildStockCsv } from '../utils/stockProcessor';
 import { downloadCsv } from '../utils/excelIo';
 import { getPaginationSlice, MOBILE_PAGE_SIZE } from '../utils/pagination';
@@ -64,10 +64,8 @@ export const StockCostView: React.FC<StockCostViewProps> = ({
 }) => {
   const [sortKey, setSortKey] = useState<CostSortKey>('valorDisp');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
-  const [verMais, setVerMais] = useState(false);
   const [mobileView, setMobileView] = useState<'cards' | 'table'>('cards');
   const [mobilePage, setMobilePage] = useState(1);
-  const tableRef = useRef<HTMLDivElement>(null);
 
   const filteredWithPct = useMemo(() => {
     const q = filters.busca.trim().toLowerCase();
@@ -91,8 +89,20 @@ export const StockCostView: React.FC<StockCostViewProps> = ({
       return true;
     });
 
-    const totalValor = base.reduce((s, x) => s + x.valorDisp, 0);
-    return base
+    const normalized = base.map((x) => {
+      const custo = Math.round((Number(x.custo) || 0) * 100) / 100;
+      const valorDisp = Math.round((Number(x.disponivel) || 0) * custo * 100) / 100;
+      const valorVendaDia = Math.round((Number(x.vendaMedia) || 0) * custo * 100) / 100;
+      return {
+        ...x,
+        custo,
+        valorDisp,
+        valorVendaDia,
+      };
+    });
+
+    const totalValor = normalized.reduce((s, x) => s + x.valorDisp, 0);
+    return normalized
       .map((x) => ({
         ...x,
         pctValor: totalValor > 0 ? (x.valorDisp / totalValor) * 100 : 0,
@@ -143,13 +153,6 @@ export const StockCostView: React.FC<StockCostViewProps> = ({
   const semValor = filteredWithPct.filter((x) => x.custo <= 0).length;
   const semNenhumCusto = dados.every((x) => x.custo <= 0);
 
-  const excCx = (x: SkuItem) => Math.max(0, x.saldoFinal - x.vendaMedia * x.max);
-  const sobras = filteredWithPct
-    .filter((x) => excCx(x) > 0)
-    .sort((a, b) => excCx(b) * b.custo - excCx(a) * a.custo);
-  const totalSobraValor = sobras.reduce((s, x) => s + excCx(x) * x.custo, 0);
-  const topValor = [...filteredWithPct].sort((a, b) => b.valorDisp - a.valorDisp);
-  const lim = verMais ? 15 : 5;
 
   const handleSort = (key: CostSortKey) => {
     if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -228,14 +231,14 @@ export const StockCostView: React.FC<StockCostViewProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-[18px]">
         <div className="glass-card kpi-card">
           <div className="text-[13px] sm:text-[14px] font-bold text-[#B9A5FF]">Valor em estoque</div>
-          <div className="mt-2 sm:mt-3 text-[24px] sm:text-[32px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums break-words">
-            {brl(totalValor)}
+          <div className="mt-2 sm:mt-3 text-[22px] sm:text-[28px] xl:text-[30px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums break-words">
+            {brl2(totalValor)}
           </div>
         </div>
         <div className="glass-card kpi-card">
           <div className="text-[13px] sm:text-[14px] font-bold text-[#65DDA5]">Venda média (R$/dia)</div>
-          <div className="mt-2 sm:mt-3 text-[24px] sm:text-[32px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums break-words">
-            {brl(vendaDiaValor)}
+          <div className="mt-2 sm:mt-3 text-[22px] sm:text-[28px] xl:text-[30px] font-bold tracking-[-0.035em] leading-[1.05] text-[#F5F5F7] tabular-nums break-words">
+            {brl2(vendaDiaValor)}
           </div>
         </div>
         <div className="glass-card kpi-card">
@@ -246,134 +249,8 @@ export const StockCostView: React.FC<StockCostViewProps> = ({
         </div>
       </div>
 
-      {/* Decision blocks */}
-      {!semNenhumCusto && filteredWithPct.length > 0 && (
-        <div className="space-y-2.5">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-[18px]">
-            <section className="glass-card">
-              <div className="mb-3.5">
-                <h2 className="card-title-grad">Maiores valores em estoque</h2>
-                <p className="text-xs text-[#92939E] mt-0.5">
-                  Total de {brl(totalValor)}. Os {Math.min(lim, topValor.length)} abaixo somam{' '}
-                  {fmt(
-                    totalValor
-                      ? (topValor.slice(0, lim).reduce((s, x) => s + x.valorDisp, 0) / totalValor) *
-                          100
-                      : 0
-                  )}
-                  %.
-                </p>
-              </div>
-              <div className="space-y-1.5">
-                {topValor.slice(0, lim).map((x) => {
-                  const sit =
-                    excCx(x) > 0
-                      ? 'Sobra: não pedir'
-                      : x.sugestaoPuxada > 0
-                      ? `Falta: pedir ${fmt(x.sugestaoPuxada)} PL`
-                      : 'Sem ação';
-                  const cob =
-                    x.saldoFinal <= 0
-                      ? 'Zerado'
-                      : x.diasEst > 365
-                      ? 'Dura mais de 1 ano'
-                      : `Dura ${fmt(Math.max(0, x.diasEst), 0)} dias`;
-                  return (
-                    <button
-                      key={x.sku}
-                      type="button"
-                      onClick={() => {
-                        onFiltersChange({ ...filters, busca: x.produto });
-                        tableRef.current?.scrollIntoView({ behavior: 'smooth' });
-                      }}
-                      className="w-full py-2.5 px-3 flex items-center justify-between gap-3 text-left rounded-[14px] bg-white/[0.025] hover:bg-[#B9A5FF]/[0.1] transition-colors"
-                    >
-                      <div className="min-w-0 flex items-center gap-2.5">
-                        <span className="tabular-nums text-xs font-bold text-[#B9A5FF] w-4 shrink-0">
-                          {x.abc}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#F5F5F7] truncate">
-                            {x.produto}
-                          </div>
-                          <div className="text-[11px] text-[#92939E] truncate">
-                            <strong className="text-[#D0C4FF]">{sit}</strong> · {cob} ·{' '}
-                            {fmt(x.pctValor, 1)}% do total
-                          </div>
-                        </div>
-                      </div>
-                      <span className="text-xs font-bold tabular-nums text-[#F5F5F7] shrink-0">
-                        {brl(x.valorDisp)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="glass-card">
-              <div className="mb-3.5">
-                <h2 className="card-title-grad">Dinheiro parado em sobra</h2>
-                <p className="text-xs text-[#92939E] mt-0.5">
-                  {brl(totalSobraValor)} acima do máximo ·{' '}
-                  {fmt(totalValor ? (totalSobraValor / totalValor) * 100 : 0)}% do valor (inclui
-                  trânsito).
-                </p>
-              </div>
-              {sobras.length === 0 ? (
-                <p className="text-xs text-[#92939E] py-2">Nenhuma sobra neste filtro.</p>
-              ) : (
-                <div className="space-y-1.5">
-                  {sobras.slice(0, lim).map((x) => {
-                    const exc = excCx(x);
-                    return (
-                      <button
-                        key={x.sku}
-                        type="button"
-                        onClick={() => {
-                          onFiltersChange({ ...filters, busca: x.produto });
-                          tableRef.current?.scrollIntoView({ behavior: 'smooth' });
-                        }}
-                        className="w-full py-2.5 px-3 flex items-center justify-between gap-3 text-left rounded-[14px] bg-white/[0.025] hover:bg-[#B9A5FF]/[0.1] transition-colors"
-                      >
-                        <div className="min-w-0 flex items-center gap-2.5">
-                          <span className="tabular-nums text-xs font-bold text-[#92939E] w-4 shrink-0">
-                            {x.abc}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-[#F5F5F7] truncate">
-                              {x.produto}
-                            </div>
-                            <div className="text-[11px] text-[#92939E] truncate">
-                              Máx. {fmt(x.max)} dias · sobram {fmt(exc)} cx
-                              {x.cxPallet > 0 ? ` = ${fmt(exc / x.cxPallet, 1)} PL` : ''}
-                            </div>
-                          </div>
-                        </div>
-                        <span className="text-xs font-bold tabular-nums text-[#FBBF24] shrink-0">
-                          {x.custo > 0 ? brl(exc * x.custo) : `${fmt(exc)} cx`}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
-          <div className="flex justify-end px-2">
-            <button
-              type="button"
-              onClick={() => setVerMais((v) => !v)}
-              className="text-xs font-semibold text-[#B9A5FF] hover:text-[#D0C4FF] hover:underline"
-            >
-              {verMais ? 'Mostrar só 5' : 'Mostrar 15 por quadro'}
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Filter bar + Table */}
-      <div ref={tableRef} className="glass-card-static space-y-4">
+      <div className="glass-card-static space-y-4">
         <div>
           <h2 className="card-title-grad">Valorização detalhada por SKU</h2>
           <p className="text-xs text-[#92939E] mt-0.5">

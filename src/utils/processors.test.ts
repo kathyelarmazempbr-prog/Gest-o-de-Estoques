@@ -108,6 +108,42 @@ test('processStockData calculates saldo, diasEst, status, sugestaoPuxada, and AB
   assert.equal(brahma.status, 'ZERADO');
 });
 
+test('processStockData rounds custo to 2 decimals and computes exact valorDisp matching calculator', () => {
+  // Raw Promax table with unrounded floating point or 4-decimal currency (108.9172)
+  const custoRaw: unknown[][] = [
+    ['Código', 'Desc', 'Col2', 'Col3', 'Col4', 'Col5', 'Col6', 'Col7', 'Valor Mercadoria'],
+    ['25151', 'OLD PARR 1L', '', '', '', '', '', '', '108,9172'],
+  ];
+
+  const result = processStockData({
+    produtos: [
+      {
+        COD: '25151',
+        PRODUTO: 'OLD PARR 1L',
+        ATIVO: 'SIM',
+        'DIAS MIN': 5,
+        'DIAS MAX': 15,
+      },
+    ],
+    estoque: [{ Produto: '25151', Disponivel: 4019 }],
+    vendas: [{ 'Cod.Produto': '25151', Quantidade: 80 }],
+    saida: [],
+    transito: [],
+    cadProdutos: [{ Código: '25151', 'Caixas Pallet': 40, 'Fator Hecto': 0.12 }],
+    entregaDiaMap: new Map(),
+    custoRaw,
+    diasUteis: 10,
+  });
+
+  assert.equal(result.length, 1);
+  const oldParr = result[0];
+  assert.equal(oldParr.custo, 108.92);
+  // 4019 * 108.92 = 437749.48
+  assert.equal(oldParr.valorDisp, 437749.48);
+  // 8 * 108.92 = 871.36
+  assert.equal(oldParr.valorVendaDia, 871.36);
+});
+
 test('processFabricaData crosses malha guarabira with Painel CDD', () => {
   const skus = processStockData({
     produtos: [{ COD: '982', PRODUTO: 'SKOL 600ML', 'COD S4': '900982', ATIVO: 'SIM', 'DIAS MIN': 5 }],

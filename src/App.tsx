@@ -321,7 +321,18 @@ export default function App() {
       dailyReportsCacheRef.current = {};
       lastDailyStockRef.current = null;
       lastToosInputsRef.current = null;
-      setSkus(snap.skus || []);
+      const normalizedSkus = (snap.skus || []).map((x) => {
+        const custo = Math.round((Number(x.custo) || 0) * 100) / 100;
+        const valorDisp = Math.round((Number(x.disponivel) || 0) * custo * 100) / 100;
+        const valorVendaDia = Math.round((Number(x.vendaMedia) || 0) * custo * 100) / 100;
+        return {
+          ...x,
+          custo,
+          valorDisp,
+          valorVendaDia,
+        };
+      });
+      setSkus(normalizedSkus);
       setFabrica(snap.fabrica?.dadosFab ? snap.fabrica : EMPTY_FABRICA);
       setProdMap(snap.prodMap || {});
       setProdMsg(snap.prodMsg || '');
@@ -1538,7 +1549,7 @@ export default function App() {
 
   const navGroups: {
     group: string;
-    items: { id: SectionId; label: string; icon: React.ReactNode; count?: number }[];
+    items: { id: SectionId; label: string; icon: React.ReactNode }[];
   }[] = [
     {
       group: 'Gestão de Estoque',
@@ -1547,25 +1558,21 @@ export default function App() {
           id: 'estoque-central',
           label: 'Estoque central',
           icon: <Boxes className="w-[18px] h-[18px] shrink-0" />,
-          count: skus.length,
         },
         {
           id: 'estoque-custo',
           label: 'Custo de estoque',
           icon: <DollarSign className="w-[18px] h-[18px] shrink-0" />,
-          count: skus.length,
         },
         {
           id: 'estoque-fabrica',
           label: 'Estoque fábrica',
           icon: <Factory className="w-[18px] h-[18px] shrink-0" />,
-          count: new Set(fabrica.dadosFab.map((x) => x.sku)).size,
         },
         {
           id: 'estoque-toos',
           label: 'Ressuprimento TOOS',
           icon: <PackagePlus className="w-[18px] h-[18px] shrink-0" />,
-          count: toosBaseRows.length,
         },
       ],
     },
@@ -1576,7 +1583,6 @@ export default function App() {
           id: 'sellin-painel',
           label: 'Painel Sell-In',
           icon: <TrendingUp className="w-[18px] h-[18px] shrink-0" />,
-          count: notes.length,
         },
         {
           id: 'sellin-mensal',
@@ -1587,7 +1593,6 @@ export default function App() {
           id: 'sellin-metas',
           label: 'Metas de Sell-In',
           icon: <Target className="w-[18px] h-[18px] shrink-0" />,
-          count: metas.length,
         },
       ],
     },
@@ -1727,15 +1732,6 @@ export default function App() {
                       {item.icon}
                       <span className="truncate">{item.label}</span>
                     </span>
-                    {typeof item.count === 'number' && item.count > 0 && (
-                      <span
-                        className={`tabular-nums text-[11px] font-semibold ${
-                          active ? 'text-[#D0C4FF]' : 'text-[#92939E]/80'
-                        }`}
-                      >
-                        {item.count.toLocaleString('pt-BR')}
-                      </span>
-                    )}
                   </button>
                 );
               })}
