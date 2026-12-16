@@ -2,7 +2,7 @@ import { StockFilters } from '../types/dashboard';
 import { SellInProductDimKey, SellInProductFilters } from '../components/SellInSharedFilters';
 
 export type StockFilterTabId = 'estoque-central' | 'estoque-custo' | 'estoque-fabrica';
-export type SellInFilterTabId = 'sellin-painel' | 'sellin-mensal';
+export type SellInFilterTabId = 'sellin-painel';
 
 export interface SellInTabFilters {
   fab: string[];
@@ -68,7 +68,6 @@ export function clearStockFilterForTab(
 export function createInitialSellInFiltersByTab(): Record<SellInFilterTabId, SellInTabFilters> {
   return {
     'sellin-painel': { fab: [], pf: { ...EMPTY_SELLIN_PF } },
-    'sellin-mensal': { fab: [], pf: { ...EMPTY_SELLIN_PF } },
   };
 }
 

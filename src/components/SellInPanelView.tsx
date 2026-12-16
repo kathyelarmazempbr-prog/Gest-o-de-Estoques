@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
-  BarChart3,
   Download,
   FileSpreadsheet,
   Search,
@@ -16,7 +15,7 @@ import {
   SellInProductSummary,
 } from '../types/dashboard';
 import { cnCategory, fmt } from '../utils/formatters';
-import { aggregateSellIn, enrichNote } from '../utils/sellInProcessor';
+import { aggregateMonthly, aggregateSellIn, enrichNote } from '../utils/sellInProcessor';
 import { exportSellInWorkbook } from '../utils/excelIo';
 import { getPaginationSlice, MOBILE_PAGE_SIZE } from '../utils/pagination';
 import { MobilePaginationBar, MobileViewToggle } from './MobileTableControls';
@@ -46,8 +45,6 @@ type SortKey = keyof Pick<
   'cod' | 'desc' | 'g' | 's' | 'gr' | 'rt' | 'e' | 'q' | 'pt' | 'f' | 'hl' | 'v'
 >;
 
-const PAL = ['#8B7CFF', '#22D3EE', '#34D399', '#FBBF24', '#FB7185', '#F472B6'];
-
 export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
   notes,
   hecto,
@@ -67,7 +64,6 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('hl');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
-  const [showCharts, setShowCharts] = useState(true);
   const [mobileView, setMobileView] = useState<'cards' | 'table'>('cards');
   const [mobilePage, setMobilePage] = useState(1);
 
@@ -179,6 +175,19 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
   }, [allEnrichedInDate, selectedFab, productFilters, search]);
 
   const agg = useMemo(() => aggregateSellIn(filteredNotes), [filteredNotes]);
+  const monthlyEntries = useMemo(() => aggregateMonthly(filteredNotes), [filteredNotes]);
+  const monthlyMax = Math.max(1, ...monthlyEntries.map((x) => x[1]));
+  const monthlyTotal = useMemo(
+    () => monthlyEntries.reduce((acc, x) => acc + x[1], 0),
+    [monthlyEntries]
+  );
+  const monthlyPeak = useMemo(
+    () =>
+      monthlyEntries.length
+        ? monthlyEntries.reduce((a, b) => (b[1] > a[1] ? b : a), monthlyEntries[0])
+        : null,
+    [monthlyEntries]
+  );
 
   const sortedProducts = useMemo(() => {
     const dir = sortDir === 'asc' ? 1 : -1;
@@ -272,35 +281,6 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
   const mesNomeFmt = (m: string) =>
     new Date(2000, +m - 1, 1).toLocaleDateString('pt-BR', { month: 'long' });
 
-  // Donut gradient
-  const catEntries = Object.entries(agg.byCategory).sort((a, b) => b[1] - a[1]);
-  const catTotal = catEntries.reduce((s, [, v]) => s + v, 0);
-  let accDeg = 0;
-  const donutGradient = catEntries
-    .map(([, v], idx) => {
-      const start = accDeg;
-      accDeg += catTotal > 0 ? (v / catTotal) * 100 : 0;
-      return `${PAL[idx % PAL.length]} ${start}% ${accDeg}%`;
-    })
-    .join(', ');
-
-  const brandTop10 = Object.entries(agg.byBrand)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10);
-  const maxBrand = brandTop10.length ? brandTop10[0][1] : 1;
-
-  const originTop8 = Object.entries(agg.byOrigin)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8);
-  const maxOrigin = originTop8.length ? originTop8[0][1] : 1;
-
-  const sampleDt = baseDateNotes.length
-    ? new Date(baseDateNotes.map((r) => r.dt).sort()[0] + 'T12:00:00')
-    : new Date();
-  const daysInMonth = new Date(sampleDt.getFullYear(), sampleDt.getMonth() + 1, 0).getDate();
-  const maxDayHl = Math.max(1, ...Object.values(agg.byDay));
-  const peakDay = Object.keys(agg.byDay).find((k) => agg.byDay[+k] === maxDayHl);
-
   const shareText = (val: number) =>
     agg.totHl > 0 ? `${fmt((val / agg.totHl) * 100, 1)}% do total` : '—';
 
@@ -371,14 +351,6 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
           <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setShowCharts((s) => !s)}
-              className="bt flex-1 sm:flex-initial justify-center h-10 sm:h-9"
-            >
-              <BarChart3 className="w-3.5 h-3.5" />
-              <span>{showCharts ? 'Ocultar gráficos' : 'Mostrar gráficos'}</span>
-            </button>
-            <button
-              type="button"
               onClick={handleExportExcel}
               className="bt bt-pri flex-1 sm:flex-initial justify-center h-10 sm:h-9"
             >
@@ -434,184 +406,93 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
         })}
       </div>
 
-      {/* Analytical Charts */}
-      {showCharts && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-[18px]">
-          {/* Category Donut */}
-          <section className="glass-card">
-            <h2 className="card-title-grad">HL por categoria</h2>
-            <p className="text-xs text-[#92939E] mt-0.5 mb-4">Participação no período</p>
-            {catTotal <= 0 ? (
-              <p className="text-xs text-[#92939E]">Sem dados.</p>
-            ) : (
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-center gap-5 sm:gap-6">
-                <div
-                  className="w-32 h-32 sm:w-36 sm:h-36 rounded-full grid place-items-center shrink-0 mx-auto sm:mx-0"
-                  style={{ background: `conic-gradient(${donutGradient})` }}
-                >
-                  <div className="w-[84px] h-[84px] sm:w-24 sm:h-24 rounded-full bg-[#1C1D24] flex flex-col items-center justify-center border border-white/[0.08]">
-                    <span className="text-base sm:text-lg font-bold tabular-nums text-[#F5F5F7]">
-                      {fmt(catTotal, 0)}
-                    </span>
-                    <span className="text-[10px] tracking-wider text-[#92939E]">HL</span>
-                  </div>
-                </div>
-                <ul className="w-full sm:w-auto flex-1 min-w-0 sm:min-w-[180px] space-y-2.5 text-xs">
-                  {catEntries.map(([k, v], idx) => {
-                    const color = PAL[idx % PAL.length];
-                    return (
-                      <li
-                        key={k}
-                        className="grid grid-cols-[10px_1fr_auto_auto] gap-2.5 items-center"
-                      >
-                        <span
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{
-                            backgroundColor: color,
-                            boxShadow: `0 0 10px ${color}`,
-                          }}
-                        />
-                        <span className="text-[#F5F5F7] font-medium truncate">
-                          {cnCategory(k)}
-                        </span>
-                        <span className="tabular-nums font-semibold text-[#F5F5F7]">
-                          {fmt(v, 1)}
-                        </span>
-                        <span className="tabular-nums text-[#92939E] w-11 text-right">
-                          {fmt((v / catTotal) * 100, 1)}%
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-          </section>
+      {/* Monthly Evolution Section (unified with Painel Sell-In) */}
+      <section className="glass-card space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="card-title-grad">Hectolitragem mês a mês</h2>
+            <p className="text-xs text-[#92939E] mt-0.5">
+              Volume total adquirido em cada mês conforme os filtros aplicados
+            </p>
+          </div>
+        </div>
 
-          {/* Brand Top 10 */}
-          <section className="glass-card">
-            <h2 className="card-title-grad">HL por marca (top 10)</h2>
-            <p className="text-xs text-[#92939E] mt-0.5 mb-4">Volume consolidado</p>
-            {brandTop10.length === 0 ? (
-              <p className="text-xs text-[#92939E]">Sem dados.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {brandTop10.map(([k, v], idx) => {
-                  const color = PAL[idx % PAL.length];
-                  return (
-                    <div
-                      key={k}
-                      className="grid grid-cols-[minmax(76px,34%)_1fr_56px] sm:grid-cols-[minmax(80px,32%)_1fr_64px] gap-2 sm:gap-3 items-center text-xs"
-                    >
-                      <span className="truncate text-[#F5F5F7] font-medium">{k}</span>
-                      <div className="h-2 bg-white/[0.06] rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${Math.max((v / maxBrand) * 100, 3)}%`,
-                            background: `linear-gradient(90deg, ${color}66, ${color})`,
-                          }}
-                        />
-                      </div>
-                      <span className="text-right tabular-nums font-semibold text-[#F5F5F7]">
-                        {fmt(v, 1)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* Origin Bars */}
-          <section className="glass-card">
-            <h2 className="card-title-grad">HL por origem da nota</h2>
-            <p className="text-xs text-[#92939E] mt-0.5 mb-4">Fábricas remetentes</p>
-            {originTop8.length === 0 ? (
-              <p className="text-xs text-[#92939E]">Sem dados.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {originTop8.map(([k, v], idx) => {
-                  const color = PAL[(idx + 1) % PAL.length];
-                  return (
-                    <div
-                      key={k}
-                      className="grid grid-cols-[minmax(76px,36%)_1fr_56px] sm:grid-cols-[minmax(80px,36%)_1fr_64px] gap-2 sm:gap-3 items-center text-xs"
-                    >
-                      <span className="truncate text-[#F5F5F7] font-medium">{k}</span>
-                      <div className="h-2 bg-white/[0.06] rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${Math.max((v / maxOrigin) * 100, 3)}%`,
-                            background: `linear-gradient(90deg, ${color}66, ${color})`,
-                          }}
-                        />
-                      </div>
-                      <span className="text-right tabular-nums font-semibold text-[#F5F5F7]">
-                        {fmt(v, 1)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* Day of Entry */}
-          <section className="glass-card flex flex-col justify-between">
-            <div>
-              <h2 className="card-title-grad">HL por dia de entrada</h2>
-              <p className="text-xs text-[#92939E] mt-0.5 mb-4">Distribuição diária no mês</p>
+        {monthlyEntries.length > 0 && monthlyPeak && (
+          <div className="flex flex-wrap gap-2 sm:gap-3 text-xs">
+            <div className="w-full sm:w-auto rounded-2xl sm:rounded-full border border-white/[0.08] bg-white/[0.04] px-3.5 py-2 sm:px-4 text-[#92939E]">
+              Total no período{' '}
+              <strong className="ml-1 tabular-nums text-sm text-[#F5F5F7]">
+                {fmt(monthlyTotal)} HL
+              </strong>
             </div>
-            <div className="flex items-end gap-[2px] sm:gap-1 h-32 sm:h-40">
-              {Array.from({ length: daysInMonth }, (_, i) => {
-                const v = agg.byDay[i + 1] || 0;
-                const isPeak = v === maxDayHl && v > 0;
+            <div className="w-full sm:w-auto rounded-2xl sm:rounded-full border border-white/[0.08] bg-white/[0.04] px-3.5 py-2 sm:px-4 text-[#92939E]">
+              Meses com movimento{' '}
+              <strong className="ml-1 tabular-nums text-sm text-[#B9A5FF]">
+                {monthlyEntries.length}
+              </strong>
+            </div>
+            <div className="w-full sm:w-auto rounded-2xl sm:rounded-full border border-[#B9A5FF]/35 bg-[#B9A5FF]/[0.12] px-3.5 py-2 sm:px-4 text-[#D0C4FF]">
+              Maior mês{' '}
+              <strong className="ml-1 tabular-nums text-sm text-[#65DDA5]">
+                {fmt(monthlyPeak[1])} HL ·{' '}
+                {new Date(
+                  +monthlyPeak[0].slice(0, 4),
+                  +monthlyPeak[0].slice(5, 7) - 1,
+                  1
+                ).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}
+              </strong>
+            </div>
+          </div>
+        )}
+
+        {monthlyEntries.length === 0 ? (
+          <p className="py-8 text-center text-sm text-[#92939E]">
+            Nenhum volume encontrado para a(s) fábrica(s) e filtros selecionados.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-[20px] border border-white/[0.08] bg-white/[0.025] p-3.5 sm:p-5">
+            <div
+              className="flex items-end gap-3 sm:gap-5 min-h-[210px] sm:min-h-[245px] min-w-max px-1 sm:px-2"
+              role="img"
+              aria-label="Gráfico de barras da hectolitragem mensal"
+            >
+              {monthlyEntries.map(([key, value]) => {
+                const date = new Date(+key.slice(0, 4), +key.slice(5, 7) - 1, 1);
+                const label = date
+                  .toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' })
+                  .replace('.', '');
+                const heightPct = Math.max((value / monthlyMax) * 100, 4);
+                const isPeak = monthlyPeak && monthlyPeak[0] === key;
                 return (
                   <div
-                    key={i}
-                    title={`Dia ${i + 1}: ${fmt(v, 1)} HL`}
-                    className="flex-1 rounded-t-md transition-all min-h-[4px]"
-                    style={{
-                      height: `${Math.max((v / maxDayHl) * 100, 4)}%`,
-                      background: isPeak
-                        ? 'linear-gradient(180deg, #FBBF24, #F59E0B66)'
-                        : v > 0
-                        ? 'linear-gradient(180deg, #22D3EE, #8B7CFF88)'
-                        : 'rgba(255,255,255,0.06)',
-                    }}
-                  />
+                    key={key}
+                    title={`${label}: ${fmt(value)} HL`}
+                    className="w-16 sm:w-20 shrink-0 flex flex-col items-center gap-2"
+                  >
+                    <div className="text-[11px] sm:text-xs tabular-nums font-bold text-[#F5F5F7]">
+                      {fmt(value, 0)}
+                    </div>
+                    <div className="h-36 sm:h-48 w-9 sm:w-11 flex items-end justify-center border-b border-white/[0.08]">
+                      <div
+                        className="w-full rounded-t-[8px] transition-all"
+                        style={{
+                          height: `${heightPct}%`,
+                          background: isPeak
+                            ? 'linear-gradient(180deg, #65DDA5, #22D3EE88)'
+                            : 'linear-gradient(180deg, #8B7CFF, #8B7CFF55)',
+                        }}
+                      />
+                    </div>
+                    <div className="text-[11px] sm:text-xs text-[#92939E] capitalize whitespace-nowrap">
+                      {label}
+                    </div>
+                  </div>
                 );
               })}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#92939E] mt-3 pt-2.5 border-t border-white/[0.08]">
-              <span>Dia 1</span>
-              <span className="tabular-nums text-[#D0C4FF]">
-                {peakDay ? `Pico: dia ${peakDay} · ${fmt(maxDayHl, 1)} HL` : ''}
-              </span>
-              <span>Dia {daysInMonth}</span>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {/* Items without HL factor */}
-      {agg.noFactorItems.length > 0 && (
-        <section className="note-dashed">
-          <h3 className="text-xs font-semibold text-[#F5F5F7] mb-2">
-            Itens sem fator de HL (não entram no total)
-          </h3>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#92939E]">
-            {agg.noFactorItems.map((s) => (
-              <span key={s.cod}>
-                <strong className="tabular-nums text-[#F5F5F7]">{s.cod}</strong> · {s.desc} ·{' '}
-                {fmt(s.q, 0)} un
-              </span>
-            ))}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {/* Products Table */}
       <section className="glass-card-static space-y-4">

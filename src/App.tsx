@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  BarChart3,
   Boxes,
   Clock,
   DollarSign,
@@ -93,7 +92,6 @@ import { StockCostView } from './components/StockCostView';
 import { StockFactoryView } from './components/StockFactoryView';
 import { ToosView } from './components/ToosView';
 import { SellInPanelView } from './components/SellInPanelView';
-import { SellInMonthlyView } from './components/SellInMonthlyView';
 import { SellInMetasView } from './components/SellInMetasView';
 import { SellInProductDimKey } from './components/SellInSharedFilters';
 import { UserManagementModal } from './components/UserManagementModal';
@@ -140,7 +138,6 @@ const SECTION_TITLES: Record<SectionId, { group: string; title: string }> = {
   'estoque-fabrica': { group: 'Gestão de Estoque', title: 'Estoque fábrica' },
   'estoque-toos': { group: 'Gestão de Estoque', title: 'Ressuprimento (TOOS)' },
   'sellin-painel': { group: 'Sell-In & Metas', title: 'Painel Sell-In' },
-  'sellin-mensal': { group: 'Sell-In & Metas', title: 'Hectolitragem mensal' },
   'sellin-metas': { group: 'Sell-In & Metas', title: 'Metas de Sell-In' },
 };
 
@@ -1585,11 +1582,6 @@ export default function App() {
           icon: <TrendingUp className="w-[18px] h-[18px] shrink-0" />,
         },
         {
-          id: 'sellin-mensal',
-          label: 'Hectolitragem mensal',
-          icon: <BarChart3 className="w-[18px] h-[18px] shrink-0" />,
-        },
-        {
           id: 'sellin-metas',
           label: 'Metas de Sell-In',
           icon: <Target className="w-[18px] h-[18px] shrink-0" />,
@@ -1627,7 +1619,7 @@ export default function App() {
         ...f.diasEst.map((d) => `${d}d`),
       ];
     }
-    if (section === 'sellin-painel' || section === 'sellin-mensal') {
+    if (section === 'sellin-painel') {
       const sf = sellInFiltersByTab[section];
       return [
         ...sf.fab,
@@ -1658,7 +1650,7 @@ export default function App() {
         ? `${fmt(toosBaseRows.length)} produtos ativos (fora marketplace) · +2 HL de ressuprimento`
         : 'Reaproveita Lista, 01.11, 02.05.02 e Saída automaticamente';
     }
-    if (section === 'sellin-painel' || section === 'sellin-mensal') {
+    if (section === 'sellin-painel') {
       return notes.length
         ? `${fmt(notes.length)} linhas de notas · ${noteFiles.length || 1} arquivo(s)`
         : 'Aguardando importação de notas 03.02.37';
@@ -2132,7 +2124,7 @@ export default function App() {
                     section === 'estoque-fabrica'
                   ) {
                     setStockFiltersByTab((prev) => clearStockFilterForTab(prev, section));
-                  } else if (section === 'sellin-painel' || section === 'sellin-mensal') {
+                  } else if (section === 'sellin-painel') {
                     setSellInFiltersByTab((prev) => clearSellInAllFiltersForTab(prev, section));
                   }
                 }}
@@ -2279,33 +2271,6 @@ export default function App() {
             onClearProductFilters={() =>
               setSellInFiltersByTab((prev) =>
                 clearSellInProductFiltersForTab(prev, 'sellin-painel')
-              )
-            }
-            onOpenImport={() => setImportOpen(true)}
-            canEdit={canEdit}
-          />
-        )}
-
-        {section === 'sellin-mensal' && (
-          <SellInMonthlyView
-            notes={notes}
-            hecto={hecto}
-            lista={lista}
-            selectedFab={sellInFiltersByTab['sellin-mensal'].fab}
-            onFabChange={(next) =>
-              setSellInFiltersByTab((prev) =>
-                updateSellInFabForTab(prev, 'sellin-mensal', next)
-              )
-            }
-            productFilters={sellInFiltersByTab['sellin-mensal'].pf}
-            onProductFilterChange={(dim: SellInProductDimKey, next: string[]) =>
-              setSellInFiltersByTab((prev) =>
-                updateSellInProductFilterForTab(prev, 'sellin-mensal', dim, next)
-              )
-            }
-            onClearProductFilters={() =>
-              setSellInFiltersByTab((prev) =>
-                clearSellInProductFiltersForTab(prev, 'sellin-mensal')
               )
             }
             onOpenImport={() => setImportOpen(true)}

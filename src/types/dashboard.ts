@@ -195,7 +195,6 @@ export type SectionId =
   | 'estoque-fabrica'
   | 'estoque-toos'
   | 'sellin-painel'
-  | 'sellin-mensal'
   | 'sellin-metas';
 
 export type SavedReferenceKind = 'lista' | 'cad0111';

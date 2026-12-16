@@ -39,7 +39,7 @@ test('stock tab filters stay strictly isolated per tab', () => {
   assert.deepEqual(state['estoque-fabrica'].abc, []);
 });
 
-test('sell-in tab filters stay strictly isolated between Painel Sell-In and Hectolitragem mensal', () => {
+test('sell-in panel filters update and clear cleanly', () => {
   let state = createInitialSellInFiltersByTab();
 
   state = updateSellInFabForTab(state, 'sellin-painel', ['ITAPISSUMA']);
@@ -47,17 +47,12 @@ test('sell-in tab filters stay strictly isolated between Painel Sell-In and Hect
 
   assert.deepEqual(state['sellin-painel'].fab, ['ITAPISSUMA']);
   assert.deepEqual(state['sellin-painel'].pf.g, ['CERVEJA']);
-  assert.deepEqual(state['sellin-mensal'].fab, []);
-  assert.deepEqual(state['sellin-mensal'].pf.g, []);
 
-  state = updateSellInProductFilterForTab(state, 'sellin-mensal', 'e', ['600ML']);
   state = clearSellInProductFiltersForTab(state, 'sellin-painel');
-
   assert.deepEqual(state['sellin-painel'].fab, ['ITAPISSUMA']);
   assert.deepEqual(state['sellin-painel'].pf.g, []);
-  assert.deepEqual(state['sellin-mensal'].pf.e, ['600ML']);
 
   state = clearSellInAllFiltersForTab(state, 'sellin-painel');
   assert.deepEqual(state['sellin-painel'].fab, []);
-  assert.deepEqual(state['sellin-mensal'].pf.e, ['600ML']);
+  assert.deepEqual(state['sellin-painel'].pf.g, []);
 });
