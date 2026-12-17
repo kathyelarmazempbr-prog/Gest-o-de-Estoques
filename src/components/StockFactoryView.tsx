@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Factory, LayoutGrid, Table as TableIcon } from 'lucide-react';
+import {
+  AlertTriangle,
+  Eye,
+  Factory,
+  Info,
+  LayoutGrid,
+  Table as TableIcon,
+  X,
+} from 'lucide-react';
 import {
   FabricaItem,
   FabricaProcessed,
@@ -49,6 +57,18 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
   const [viewMode, setViewMode] = useState<'matrix' | 'table'>('matrix');
   const [mobileTableView, setMobileTableView] = useState<'cards' | 'table'>('cards');
   const [mobilePage, setMobilePage] = useState(1);
+  const [showIgnoradosModal, setShowIgnoradosModal] = useState(false);
+
+  const ignoradosList = fabrica.ignoradosList ?? [];
+
+  useEffect(() => {
+    if (!showIgnoradosModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowIgnoradosModal(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showIgnoradosModal]);
 
   const filtered = useMemo(() => {
     const q = filters.busca.trim().toLowerCase();
@@ -202,10 +222,28 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
     <div className="space-y-5">
       {(fabrica.fabMsg || prodMsg) && (
         <div className="space-y-2">
-          {fabrica.fabMsg && (
-            <div className="flex items-center gap-2 rounded-[18px] border border-[#FBBF24]/35 bg-[#FBBF24]/[0.08] px-4 py-2.5 text-xs text-[#FBBF24]">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{fabrica.fabMsg}</span>
+          {(fabrica.fabMsg || ignoradosList.length > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-[#FBBF24]/35 bg-[#FBBF24]/[0.08] px-4 py-2.5 text-xs text-[#FBBF24]">
+              <div className="flex items-start gap-2 min-w-0 flex-1">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="leading-relaxed">
+                  {ignoradosList.length > 0
+                    ? ignoradosList.length === 1
+                      ? '1 combinação da Malha foi ignorada por não estar na lista de SKUs ativos.'
+                      : `${ignoradosList.length} combinações da Malha foram ignoradas por não estarem na lista de SKUs ativos.`
+                    : fabrica.fabMsg}
+                </span>
+              </div>
+              {ignoradosList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowIgnoradosModal(true)}
+                  className="inline-flex items-center gap-1.5 shrink-0 rounded-[12px] border border-[#FBBF24]/45 bg-[#FBBF24]/15 hover:bg-[#FBBF24]/25 px-3 py-1.5 text-[11px] font-bold text-[#FDE68A] transition cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  Ver quais itens ({ignoradosList.length})
+                </button>
+              )}
             </div>
           )}
           {prodMsg && (
@@ -660,6 +698,158 @@ export const StockFactoryView: React.FC<StockFactoryViewProps> = ({
           </>
         )}
       </div>
+
+      {showIgnoradosModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-5"
+          onClick={() => setShowIgnoradosModal(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ignorados-modal-title"
+        >
+          <div
+            className="w-full max-w-5xl max-h-[88vh] flex flex-col rounded-[24px] border border-white/[0.12] bg-[#121218] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-white/[0.08] bg-white/[0.02]">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-[#FBBF24] shrink-0" />
+                  <h3
+                    id="ignorados-modal-title"
+                    className="text-base font-bold text-[#F5F5F7] tracking-tight"
+                  >
+                    Combinações da Malha ignoradas ({ignoradosList.length})
+                  </h3>
+                </div>
+                <p className="text-xs text-[#92939E] mt-1 leading-relaxed">
+                  Estes itens têm destino Guarabira na Malha da semana, mas não foram cruzados com a
+                  Lista de SKUs ativos (<code className="text-[#FDE68A]">ATIVO = SIM</code>).
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowIgnoradosModal(false)}
+                  aria-label="Fechar"
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-[12px] border border-white/[0.1] bg-white/[0.04] hover:bg-white/[0.1] text-[#92939E] hover:text-[#F5F5F7] transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
+              {/* Mobile cards */}
+              <div className="md:hidden space-y-2.5">
+                {ignoradosList.map((it, idx) => (
+                  <div
+                    key={`${it.codProd}-${it.codOrigem}-${idx}`}
+                    className="rounded-[16px] border border-white/[0.08] bg-white/[0.03] p-3.5 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-mono text-[#FBBF24]">
+                          Cód. {it.codProd}
+                        </span>
+                        <div className="text-sm font-semibold text-[#F5F5F7] mt-0.5">
+                          {it.desc || 'Descrição não informada na Malha'}
+                        </div>
+                      </div>
+                      <span className="text-xs font-bold tabular-nums text-[#22D3EE] shrink-0">
+                        {fmt(it.fornHl ?? 0, 1)} HL
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#92939E]">
+                      <span>
+                        Fábrica: <strong className="text-[#F5F5F7]">{it.fabrica || it.codOrigem}</strong>
+                      </span>
+                      {(it.codPca || it.codS4) && (
+                        <span>
+                          S4/PCA:{' '}
+                          <strong className="font-mono text-[#F5F5F7]">
+                            {it.codPca || it.codS4}
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[#FDE68A]/90 bg-[#FBBF24]/[0.08] border border-[#FBBF24]/20 rounded-[10px] px-2.5 py-1.5">
+                      {it.motivo || 'Não encontrado na lista de SKUs ativos'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden md:block rounded-[16px] border border-white/[0.08] bg-white/[0.02] overflow-x-auto">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-white/[0.08] bg-white/[0.03] text-[11px] uppercase tracking-wider text-[#92939E]">
+                      <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">Cód. Malha</th>
+                      <th className="px-3.5 py-2.5 font-semibold">Produto</th>
+                      <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">Fábrica</th>
+                      <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">Cód. S4 / PCA</th>
+                      <th className="px-3.5 py-2.5 font-semibold text-right whitespace-nowrap">
+                        Fornec. (HL)
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">Motivo</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.06] text-[13px]">
+                    {ignoradosList.map((it, idx) => (
+                      <tr key={`${it.codProd}-${it.codOrigem}-${idx}`} className="hover:bg-white/[0.02]">
+                        <td className="px-3 py-2.5 font-mono text-xs text-[#FBBF24] font-semibold whitespace-nowrap">
+                          {it.codProd}
+                        </td>
+                        <td className="px-3 py-2.5 font-semibold text-[#F5F5F7]">
+                          {it.desc || (
+                            <span className="text-[#92939E] font-normal italic">
+                              Não informado na planilha
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-[#F5F5F7]/90 whitespace-nowrap">
+                          {it.fabrica || it.codOrigem}
+                          {it.fabrica && it.codOrigem && it.fabrica !== it.codOrigem && (
+                            <span className="ml-1.5 text-[11px] text-[#92939E]">
+                              ({it.codOrigem})
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-xs text-[#92939E] whitespace-nowrap">
+                          {it.codPca || it.codS4 ? (
+                            <span className="text-[#F5F5F7]">
+                              {it.codPca || it.codS4}
+                            </span>
+                          ) : (
+                            'Sem de-para CDD'
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-[#22D3EE] whitespace-nowrap">
+                          {fmt(it.fornHl ?? 0, 1)}
+                        </td>
+                        <td className="px-3 py-2.5 text-xs text-[#FDE68A]/90">
+                          {it.motivo || 'Não encontrado na lista de SKUs ativos'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex items-start gap-2.5 rounded-[14px] border border-white/[0.08] bg-white/[0.02] px-3.5 py-2.5 text-xs text-[#92939E]">
+                <Info className="w-4 h-4 text-[#22D3EE] shrink-0 mt-0.5" />
+                <span>
+                  Para exibir um item ignorado na matriz de fábricas, cadastre ou marque o produto
+                  com <strong className="text-[#F5F5F7]">ATIVO = SIM</strong> e o respectivo{' '}
+                  <strong className="text-[#F5F5F7]">COD S4</strong> na Lista de SKUs e importe os
+                  relatórios novamente.
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

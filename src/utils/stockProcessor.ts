@@ -1,6 +1,7 @@
 import {
   AbcClass,
   CddStockCell,
+  FabricaIgnoradoItem,
   FabricaItem,
   FabricaOrigem,
   FabricaProcessed,
@@ -340,7 +341,11 @@ export function processStockData(payload: StockInputPayload): SkuItem[] {
 export function processFabricaData(
   dados: SkuItem[],
   mal: Record<string, unknown>[],
-  cdd: Record<string, unknown>[]
+  cdd: Record<string, unknown>[],
+  options?: {
+    produtosAll?: Record<string, unknown>[];
+    cadProdutos?: Record<string, unknown>[];
+  }
 ): FabricaProcessed {
   const empty: FabricaProcessed = {
     dadosFab: [],
@@ -427,7 +432,116 @@ export function processFabricaData(
     const skuMap = new Map(dados.map((d) => [d.sku, d]));
     const s4Map = new Map(dados.filter((d) => d.codS4).map((d) => [chave(d.codS4), d]));
 
+    const acharColunaDesc = (
+      rows: Record<string, unknown>[],
+      noms: string[],
+      exclude: (string | null)[]
+    ): string | null => {
+      const excl = new Set(exclude.filter(Boolean) as string[]);
+      const allKeys = new Set<string>();
+      for (let i = 0; i < Math.min(rows.length, 50); i++) {
+        Object.keys(rows[i] || {}).forEach((k) => allKeys.add(k));
+      }
+      const keys = [...allKeys].filter((key) => {
+        if (excl.has(key)) return false;
+        const nk = normText(key);
+        if (/^cod(\b|\.)|^codigo\b|origem|destino/.test(nk)) return false;
+        return true;
+      });
+      for (const n of noms) {
+        const nn = normText(n);
+        const ex = keys.find((key) => normText(key) === nn);
+        if (ex) return ex;
+      }
+      for (const n of noms) {
+        const nn = normText(n);
+        const ex = keys.find((key) => normText(key).includes(nn));
+        if (ex) return ex;
+      }
+      return null;
+    };
+
+    const mDProd = acharColunaDesc(
+      mal,
+      [
+        'Desc Produto',
+        'Desc. Produto',
+        'Descricao Produto',
+        'Descrição Produto',
+        'Nome Produto',
+        'Produto',
+        'Descricao',
+        'Descrição',
+        'Texto breve material',
+      ],
+      [mProd, mOri, mDOri, mDDes, mPux, mForn]
+    );
+    const cDProd = acharColunaDesc(
+      cdd,
+      [
+        'Desc Prod',
+        'Desc. Prod',
+        'Descricao Produto',
+        'Descrição Produto',
+        'Descricao',
+        'Descrição',
+        'Produto',
+        'Texto breve material',
+      ],
+      [cSap, cS4, pSap, pS4, pPca, cEst, cRet, cFor, cTra]
+    );
+
+    const cddDescMap = new Map<string, string>();
+    if (cDProd && pSap) {
+      cdd.forEach((r) => {
+        const kSap = chave(r[pSap]);
+        const d = String(r[cDProd] ?? '').trim();
+        if (kSap && d && chave(d) !== kSap && !cddDescMap.has(kSap)) {
+          cddDescMap.set(kSap, d);
+        }
+      });
+    }
+
+    // Secondary catalog lookup to extract product names and active status even if inactive
+    const catalogLookup = new Map<string, { desc: string; ativo: string }>();
+    if (options?.produtosAll && options.produtosAll.length > 0) {
+      const p0 = options.produtosAll[0];
+      const pcod = acharColuna(p0, ['COD', 'Código', 'Cod']);
+      const pcodS4 = acharColuna(p0, ['COD S4', 'Cod S4', 'Código S4', 'Codigo S4']);
+      const pnome = acharColunaDesc(
+        options.produtosAll,
+        ['PRODUTO', 'Descrição', 'Produto', 'Nome Produto'],
+        [pcod, pcodS4]
+      );
+      const pativo = acharColuna(p0, ['ATIVO', 'Ativo', 'Status Ativo']);
+      options.produtosAll.forEach((row) => {
+        const kCod = pcod ? chave(row[pcod]) : '';
+        const kS4 = pcodS4 ? chave(row[pcodS4]) : '';
+        const d = pnome ? limparNome(row[pnome]) : '';
+        const at = pativo ? limparNome(row[pativo]).toUpperCase() : '';
+        if (kCod) catalogLookup.set(kCod, { desc: d, ativo: at });
+        if (kS4) catalogLookup.set(kS4, { desc: d, ativo: at });
+      });
+    }
+    if (options?.cadProdutos && options.cadProdutos.length > 0) {
+      const cad0 = options.cadProdutos[0];
+      const cadCod = acharColuna(cad0, ['COD', 'Código', 'Cod', 'Material']);
+      const cadDesc = acharColunaDesc(
+        options.cadProdutos,
+        ['PRODUTO', 'Descrição', 'Texto breve material', 'Produto'],
+        [cadCod]
+      );
+      options.cadProdutos.forEach((row) => {
+        const kCod = cadCod ? chave(row[cadCod]) : '';
+        const d = cadDesc ? limparNome(row[cadDesc]) : '';
+        if (kCod && d && !catalogLookup.has(kCod)) {
+          catalogLookup.set(kCod, { desc: d, ativo: '' });
+        }
+      });
+    }
+
     let ignorados = 0;
+    const ignoradosList: FabricaIgnoradoItem[] = [];
     const fabSkuInfo: Record<string, FabricaSkuInfo> = {};
     const fabRowMap: Record<string, FabricaItem> = {};
     const origMap = new Map<string, string>();
@@ -442,6 +556,7 @@ export function processFabricaData(
     sel.forEach((r) => {
       const k = chave(r[mProd]);
       const ori = limparNome(r[mOri]).toUpperCase();
+      const nomeFab = (mDOri ? limparNome(r[mDOri]) : '') || ori;
       const pr = prodLookup.get(k) || { s4: '', pca: '' };
       const d = s4Map.size
         ? s4Map.get(pr.pca) || s4Map.get(pr.s4)
@@ -450,10 +565,37 @@ export function processFabricaData(
 
       if (!d) {
         ignorados++;
+        const catalogHit =
+          catalogLookup.get(k) ||
+          (pr.pca ? catalogLookup.get(pr.pca) : undefined) ||
+          (pr.s4 ? catalogLookup.get(pr.s4) : undefined);
+
+        const descMalha =
+          (mDProd ? String(r[mDProd] ?? '').trim() : '') ||
+          cddDescMap.get(k) ||
+          catalogHit?.desc ||
+          '';
+
+        let motivo = 'Código SAP/S4 não cadastrado na Lista de SKUs';
+        if (catalogHit && catalogHit.ativo && !['SIM', 'S', 'TRUE', '1'].includes(catalogHit.ativo)) {
+          motivo = `SKU inativo no cadastro (ATIVO = ${catalogHit.ativo || 'NÃO'})`;
+        } else if (catalogHit) {
+          motivo = 'Presente no catálogo, mas sem mapeamento ativo para Guarabira';
+        }
+
+        ignoradosList.push({
+          codProd: k,
+          fabrica: nomeFab,
+          codOrigem: ori,
+          codS4: pr.s4 || '',
+          codPca: pr.pca || '',
+          desc: descMalha,
+          fornHl: mForn ? numeroBR(r[mForn]) : 0,
+          motivo,
+        });
         return;
       }
 
-      const nomeFab = (mDOri ? limparNome(r[mDOri]) : '') || ori;
       origMap.set(ori, nomeFab);
       fabSkuInfo[d.sku] = { sap: k, s4: pr.s4, pca: pr.pca };
       const hlPorPal = d.cxPallet > 0 && d.fatorHecto > 0 ? d.cxPallet * d.fatorHecto : 0;
@@ -494,7 +636,10 @@ export function processFabricaData(
       fabMsg =
         'Nenhum produto da Malha foi encontrado na lista de SKUs (cruzamento pelo COD S4 da lista de SKUs).';
     } else if (ignorados) {
-      fabMsg = `${ignorados} combinações da Malha foram ignoradas por não estarem na lista de SKUs ativos.`;
+      fabMsg =
+        ignorados === 1
+          ? '1 combinação da Malha foi ignorada por não estar na lista de SKUs ativos.'
+          : `${ignorados} combinações da Malha foram ignoradas por não estarem na lista de SKUs ativos.`;
     }
 
     return {
@@ -504,6 +649,7 @@ export function processFabricaData(
       fabSkuInfo,
       fabRowMap,
       fabMsg,
+      ignoradosList,
     };
   } catch (e) {
     return {

@@ -75,6 +75,17 @@ export interface ProductionEntry {
   qtd: number;
 }
 
+export interface FabricaIgnoradoItem {
+  codProd: string;
+  fabrica: string;
+  codOrigem: string;
+  codS4?: string;
+  codPca?: string;
+  desc?: string;
+  fornHl?: number;
+  motivo?: string;
+}
+
 export interface FabricaProcessed {
   dadosFab: FabricaItem[];
   fabOrigens: FabricaOrigem[];
@@ -82,6 +93,7 @@ export interface FabricaProcessed {
   fabSkuInfo: Record<string, FabricaSkuInfo>;
   fabRowMap: Record<string, FabricaItem>;
   fabMsg: string;
+  ignoradosList?: FabricaIgnoradoItem[];
 }
 
 export interface StockFilters {

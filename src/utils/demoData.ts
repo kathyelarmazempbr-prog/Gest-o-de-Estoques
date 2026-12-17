@@ -561,6 +561,29 @@ export function buildDemoDataset(): DemoDataset {
     },
   ];
 
+  const demoIgnorados = [
+    {
+      codProd: '19450',
+      fabrica: 'ITAPISSUMA',
+      codOrigem: 'BR16',
+      codS4: '919450',
+      codPca: '919450',
+      desc: 'CORONA CERO LATA 350ML SLEEK',
+      fornHl: 180,
+      motivo: 'SKU inativo no cadastro (ATIVO = NÃO)',
+    },
+    {
+      codProd: '28310',
+      fabrica: 'MACEIÓ',
+      codOrigem: 'BR24',
+      codS4: '928310',
+      codPca: '928310',
+      desc: 'STELLA ARTOIS PURE GOLD GF 330ML',
+      fornHl: 120,
+      motivo: 'Código SAP/S4 não cadastrado na Lista de SKUs',
+    },
+  ];
+
   return {
     skus,
     fabrica: {
@@ -569,7 +592,8 @@ export function buildDemoDataset(): DemoDataset {
       fabMapC,
       fabSkuInfo,
       fabRowMap,
-      fabMsg: '',
+      fabMsg: '2 combinações da Malha foram ignoradas por não estarem na lista de SKUs ativos.',
+      ignoradosList: demoIgnorados,
     },
     prodMap,
     notes,

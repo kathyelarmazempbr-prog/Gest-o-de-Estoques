@@ -555,6 +555,7 @@ export async function fetchWorkspaceFromFirestore(_role?: UserRole): Promise<Wor
     fabSkuInfo,
     fabRowMap: rebuildFabRowMap(dadosFab),
     fabMsg: typeof fabMetaDoc?.fabMsg === 'string' ? fabMetaDoc.fabMsg : summary.fabMsg,
+    ignoradosList: Array.isArray(fabMetaDoc?.ignoradosList) ? fabMetaDoc.ignoradosList : undefined,
   };
 
   let prodMap: Record<string, ProductionEntry[]> = {};
@@ -647,6 +648,7 @@ export async function saveWorkspaceToFirestore(
       {
         fabOrigens: patch.fabrica.fabOrigens,
         fabMsg: patch.fabrica.fabMsg,
+        ignoradosList: (patch.fabrica.ignoradosList ?? []).slice(0, 300),
       },
       nowIso
     );

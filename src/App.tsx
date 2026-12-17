@@ -585,6 +585,51 @@ export default function App() {
     [dailyReportsMeta]
   );
 
+  const fabBackfilledVersionRef = useRef('');
+  useEffect(() => {
+    if (isDemo || !currentUser || !skus.length) return;
+    if (!fabrica.fabMsg || (fabrica.ignoradosList && fabrica.ignoradosList.length > 0)) return;
+    if (!dailyReportsMeta.malha || !dailyReportsMeta.cdd) return;
+    const vKey = workspaceMeta.versionId || workspaceMeta.updatedAt || 'loaded';
+    if (fabBackfilledVersionRef.current === vKey) return;
+    fabBackfilledVersionRef.current = vKey;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const cache = await ensureDailyReportsLoaded(['malha', 'cdd']);
+        if (cancelled) return;
+        const malhaRows = cache.malha?.rows;
+        const cddRows = cache.cdd?.rows;
+        if (!malhaRows?.length || !cddRows?.length) return;
+        const recomputed = processFabricaData(skus, malhaRows, cddRows, {
+          produtosAll: savedRefs.lista?.rows,
+          cadProdutos: savedRefs.cad0111?.rows,
+        });
+        setFabrica(recomputed);
+      } catch (e) {
+        console.warn('Falha ao detalhar itens ignorados da Malha:', e);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isDemo,
+    currentUser,
+    skus,
+    fabrica.fabMsg,
+    fabrica.ignoradosList,
+    dailyReportsMeta.malha,
+    dailyReportsMeta.cdd,
+    workspaceMeta.versionId,
+    workspaceMeta.updatedAt,
+    savedRefs.lista,
+    savedRefs.cad0111,
+    ensureDailyReportsLoaded,
+  ]);
+
   // Import Modal Files & Status
   const [files, setFiles] = useState<ImportFilesState>(EMPTY_FILES);
   const [stockStatus, setStockStatus] = useState<{ text: string; type: 'idle' | 'ok' | 'err' }>({
@@ -646,7 +691,12 @@ export default function App() {
       });
       setSkus(processedSkus);
       if (daily.malha && daily.cdd) {
-        setFabrica(processFabricaData(processedSkus, daily.malha, daily.cdd));
+        setFabrica(
+          processFabricaData(processedSkus, daily.malha, daily.cdd, {
+            produtosAll: produtosRows,
+            cadProdutos: cadRows,
+          })
+        );
       }
       setStockStatus({
         text: `Atualizado: ${processedSkus.length} SKUs ativos · ${diasUteis} dias úteis.`,
@@ -800,7 +850,10 @@ export default function App() {
 
     let processedFab = EMPTY_FABRICA;
     if (malhaRows && cddRows) {
-      processedFab = processFabricaData(processedSkus, malhaRows, cddRows);
+      processedFab = processFabricaData(processedSkus, malhaRows, cddRows, {
+        produtosAll: produtos,
+        cadProdutos,
+      });
     } else {
       processedFab = {
         ...EMPTY_FABRICA,

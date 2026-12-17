@@ -194,6 +194,80 @@ test('processFabricaData crosses malha guarabira with Painel CDD', () => {
   assert.ok(Math.abs((fab.dadosFab[0].dispPal ?? 0) - 100) < 1e-6);
 });
 
+test('processFabricaData captures detailed ignoradosList with names from catalog/malha/cdd', () => {
+  const produtosAll = [
+    { COD: '982', PRODUTO: 'SKOL 600ML', 'COD S4': '900982', ATIVO: 'SIM', 'DIAS MIN': 5 },
+    { COD: '19450', PRODUTO: 'CORONA CERO LATA 350ML', 'COD S4': '919450', ATIVO: 'NÃO', 'DIAS MIN': 5 },
+  ];
+  const skus = processStockData({
+    produtos: produtosAll,
+    estoque: [{ Produto: '982', Disponivel: 100 }],
+    vendas: [{ 'Cod.Produto': '982', Quantidade: 100 }],
+    saida: [],
+    transito: [],
+    cadProdutos: [{ Código: '982', 'Caixas Pallet': 100, 'Fator Hecto': 0.144 }],
+    entregaDiaMap: new Map(),
+    diasUteis: 10,
+  });
+
+  const mal = [
+    {
+      'Cód Origem': 'BR16',
+      'Desc Origem': 'ITAPISSUMA',
+      'Desc Destino': 'CDD GUARABIRA',
+      'Cod Produto': '900982',
+      Fornecimento: 450,
+    },
+    {
+      'Cód Origem': 'BR16',
+      'Desc Origem': 'ITAPISSUMA',
+      'Desc Destino': 'CDD GUARABIRA',
+      'Cod Produto': '19450',
+      Fornecimento: 180,
+    },
+    {
+      'Cód Origem': 'BR24',
+      'Desc Origem': 'MACEIO',
+      'Desc Destino': 'CDD GUARABIRA',
+      'Cod Produto': '28310',
+      'Desc Produto': 'STELLA ARTOIS PURE GOLD',
+      Fornecimento: 120,
+    },
+  ];
+  const cdd = [
+    {
+      'Cod SAP': 'BR16',
+      'Prod SAP': '900982',
+      'Prod PCA': '900982',
+      'Est. Inicial': 2000,
+      'Fornec TT': 560,
+    },
+    {
+      'Cod SAP': 'BR16',
+      'Prod SAP': '19450',
+      'Prod PCA': '919450',
+      'Est. Inicial': 300,
+      'Fornec TT': 100,
+    },
+  ];
+
+  const fab = processFabricaData(skus, mal, cdd, { produtosAll });
+  assert.equal(fab.dadosFab.length, 1);
+  assert.equal(fab.ignoradosList?.length, 2);
+  assert.equal(fab.ignoradosList?.[0].codProd, '19450');
+  assert.equal(fab.ignoradosList?.[0].desc, 'CORONA CERO LATA 350ML');
+  assert.equal(fab.ignoradosList?.[0].motivo, 'SKU inativo no cadastro (ATIVO = NÃO)');
+  assert.equal(fab.ignoradosList?.[1].codProd, '28310');
+  assert.equal(fab.ignoradosList?.[1].desc, 'STELLA ARTOIS PURE GOLD');
+  assert.equal(fab.ignoradosList?.[1].fabrica, 'MACEIO');
+  assert.equal(
+    fab.fabMsg,
+    '2 combinações da Malha foram ignoradas por não estarem na lista de SKUs ativos.'
+  );
+  assert.ok(!fab.fabMsg.includes('CORONA CERO LATA 350ML'));
+  assert.ok(!fab.fabMsg.includes('STELLA ARTOIS PURE GOLD'));
+});
+
 test('processProducaoData parses production rows and sorts chronologically', () => {
   const rows = [
     { A: 'BR16', B: '', C: 'ITAPISSUMA', D: '18/12/2026', E: '982', F: '', G: '', H: '', I: '1500' },
