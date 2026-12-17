@@ -259,11 +259,25 @@ export default function App() {
   // Metas State (persisted in Firestore)
   const [metas, setMetas] = useState<SellInMeta[]>([]);
 
-  // Persistent Reference Reports (Lista de produto & 01.11)
   const [savedRefs, setSavedRefs] = useState<{
     lista: SavedReferenceReport | null;
     cad0111: SavedReferenceReport | null;
   }>({ lista: null, cad0111: null });
+
+  const activeHecto = useMemo(() => {
+    if (savedRefs.cad0111?.rows.length) {
+      return parseHectoRows(savedRefs.cad0111.rows);
+    }
+    return hecto;
+  }, [savedRefs.cad0111, hecto]);
+
+  const activeLista = useMemo(() => {
+    if (savedRefs.lista?.rows.length) {
+      return parseListaRows(savedRefs.lista.rows);
+    }
+    return lista;
+  }, [savedRefs.lista, lista]);
+
   const [dailyReportsMeta, setDailyReportsMeta] = useState<DailyReportsMetaMap>({});
   const dailyReportsCacheRef = useRef<SavedDailyReportsData>({});
   const [isDemo, setIsDemo] = useState(false);
@@ -363,17 +377,17 @@ export default function App() {
       const nextCad = snap.savedRefs?.cad0111 ?? null;
       setSavedRefs({ lista: nextLista, cad0111: nextCad });
       setHecto(
-        Object.keys(snap.hecto || {}).length
-          ? snap.hecto
-          : nextCad?.rows.length
+        nextCad?.rows.length
           ? parseHectoRows(nextCad.rows)
+          : Object.keys(snap.hecto || {}).length
+          ? snap.hecto
           : {}
       );
       setLista(
-        Object.keys(snap.lista || {}).length
-          ? snap.lista
-          : nextLista?.rows.length
+        nextLista?.rows.length
           ? parseListaRows(nextLista.rows)
+          : Object.keys(snap.lista || {}).length
+          ? snap.lista
           : {}
       );
     },
@@ -2253,8 +2267,8 @@ export default function App() {
         {section === 'sellin-painel' && (
           <SellInPanelView
             notes={notes}
-            hecto={hecto}
-            lista={lista}
+            hecto={activeHecto}
+            lista={activeLista}
             metas={metas}
             selectedFab={sellInFiltersByTab['sellin-painel'].fab}
             onFabChange={(next) =>
@@ -2281,8 +2295,8 @@ export default function App() {
             {section === 'sellin-metas' && (
               <SellInMetasView
                 notes={notes}
-                hecto={hecto}
-                lista={lista}
+                hecto={activeHecto}
+                lista={activeLista}
                 metas={metas}
                 onSaveMeta={handleSaveMeta}
                 onDuplicateMeta={handleDuplicateMeta}

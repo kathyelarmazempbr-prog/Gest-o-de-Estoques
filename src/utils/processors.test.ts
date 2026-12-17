@@ -11,6 +11,7 @@ import {
   enrichNote,
   getMetaChipOptions,
   getMetaPeriodInfo,
+  parseHectoRows,
 } from './sellInProcessor';
 
 test('numeroBR parses Brazilian and international numbers accurately', () => {
@@ -507,3 +508,49 @@ test('calcToosRow and buildToosCsv recover cleanly after JSON roundtrip of NaN f
   assert.ok(csv.includes('"ITEM SEM DEMANDA"'));
   assert.ok(csv.includes('"sem demanda"'));
 });
+
+test('parseHectoRows reads Caixas Pallet from Column V in 01.11 and calculates PL = 22880 / 286 = 80', () => {
+  // Construct a row with 22 columns (A to V), where Column V has 286
+  const row0111: Record<string, unknown> = {
+    Código: '34608',
+    Descrição: 'SKOL LATA 350ML SH C/12 NPAL MULTIPACK',
+    'Tipo Marca': 'Core',
+    'Fator Hecto': 0.042,
+  };
+  // Add columns up to index 21 (Coluna V)
+  for (let i = 4; i < 21; i++) {
+    row0111[`Col_${i}`] = `val_${i}`;
+  }
+  // Coluna V (index 21) with Caixas Pallet = 286
+  row0111['Caixas Pallet'] = '286';
+
+  const hecto = parseHectoRows([row0111]);
+  assert.equal(hecto['34608'].pl, 286);
+  assert.equal(hecto['34608'].f, 0.042);
+
+  const note = enrichNote(
+    {
+      op: 251,
+      dt: '2026-12-01',
+      nf: 1001,
+      orig: 'ITAPISSUMA',
+      cod: '34608',
+      desc: 'SKOL LATA 350ML SH C/12 NPAL MULTIPACK',
+      un: 'CX',
+      q: 22880,
+      v: 200000,
+    },
+    hecto,
+    {}
+  );
+  assert.equal(note.pl, 286);
+
+  const agg = aggregateSellIn([note]);
+  assert.equal(agg.products.length, 1);
+  const p = agg.products[0];
+  assert.equal(p.q, 22880);
+  assert.equal(p.pl, 286);
+  // 22880 / 286 = 80 paletes!
+  assert.equal(p.pt, 80);
+});
+

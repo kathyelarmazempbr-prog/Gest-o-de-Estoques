@@ -205,13 +205,9 @@ export function cnCategory(s: string): string {
 }
 
 export function palOf(r: Record<string, unknown>): number | null {
-  const k = Object.keys(r).find((x) => /palet|pallet|cx.?pal/i.test(x));
+  const k = Object.keys(r).find((x) => /palet|pallet|cx.?pal|^pl$|paletes|palete|caixas?\s*por\s*palete/i.test(x));
   if (!k) return null;
-  const raw = r[k];
-  const v =
-    typeof raw === 'number'
-      ? raw
-      : parseFloat(String(raw ?? '').replace(/\./g, '').replace(',', '.'));
+  const v = numeroBR(r[k]);
   return v > 0 ? v : null;
 }
 

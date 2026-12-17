@@ -536,7 +536,13 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#92939E]">
                         <span className="tabular-nums font-bold text-[#B9A5FF]">{p.cod}</span>
                         <span>·</span>
-                        <span>{cnCategory(p.g)}</span>
+                        <span>{p.gr || '—'}</span>
+                        {p.rt && (
+                          <>
+                            <span>·</span>
+                            <span>{p.rt}</span>
+                          </>
+                        )}
                         {p.e && (
                           <>
                             <span>·</span>
@@ -549,41 +555,39 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
                       </h3>
                     </div>
                     <div className="text-right shrink-0">
-                      <span className="block text-[10px] text-[#92939E]">Volume</span>
+                      <span className="block text-[10px] text-[#92939E]">HL</span>
                       <strong className="tabular-nums text-sm font-bold text-[#22D3EE]">
-                        {fmt(p.hl)} HL
+                        {fmt(p.hl)}
                       </strong>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06] text-xs">
                     <div>
-                      <span className="block text-[10.5px] text-[#92939E]">Qtde</span>
+                      <span className="block text-[10.5px] text-[#92939E]">QTDE</span>
                       <strong className="tabular-nums text-[#F5F5F7]">{fmt(p.q, 0)}</strong>
                     </div>
                     <div>
-                      <span className="block text-[10.5px] text-[#92939E]">Paletes</span>
+                      <span className="block text-[10.5px] text-[#92939E]">PL</span>
                       <strong className="tabular-nums text-[#F5F5F7]">
-                        {p.pt == null ? '—' : fmt(p.pt, 2)}
+                        {p.pt == null ? '—' : fmt(Math.round(p.pt), 0)}
                       </strong>
                     </div>
                     <div>
-                      <span className="block text-[10.5px] text-[#92939E]">Valor (R$)</span>
-                      <strong className="tabular-nums text-[#F5F5F7]/90">{fmt(p.v)}</strong>
+                      <span className="block text-[10.5px] text-[#92939E]">FT</span>
+                      <strong className="tabular-nums text-[#F5F5F7]/90">{fmt(p.f, 3)}</strong>
                     </div>
                     <div>
-                      <span className="block text-[10.5px] text-[#92939E]">Subcat.</span>
-                      <strong className="text-[#92939E] truncate block">{p.s || '—'}</strong>
-                    </div>
-                    <div>
-                      <span className="block text-[10.5px] text-[#92939E]">Grupo</span>
+                      <span className="block text-[10.5px] text-[#92939E]">GRUPO</span>
                       <strong className="text-[#92939E] truncate block">{p.gr || '—'}</strong>
                     </div>
                     <div>
-                      <span className="block text-[10.5px] text-[#92939E]">Fator · Ret.</span>
-                      <strong className="tabular-nums text-[#92939E]">
-                        {fmt(p.f, 3)} · {p.rt || '—'}
-                      </strong>
+                      <span className="block text-[10.5px] text-[#92939E]">RET</span>
+                      <strong className="text-[#92939E] truncate block">{p.rt || '—'}</strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10.5px] text-[#92939E]">EMB</span>
+                      <strong className="text-[#92939E] truncate block">{p.e || '—'}</strong>
                     </div>
                   </div>
                 </article>
@@ -611,24 +615,21 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
           <table className="glass-table">
             <thead>
               <tr>
-                {renderTh('cod', 'Cód.')}
-                {renderTh('desc', 'Produto')}
-                {renderTh('g', 'Categoria')}
-                {renderTh('s', 'Subcat.')}
-                {renderTh('gr', 'Grupo')}
-                {renderTh('rt', 'Retornab.')}
-                {renderTh('e', 'Emb.')}
-                {renderTh('q', 'Qtde', 'right')}
-                {renderTh('pt', 'Paletes', 'right')}
-                {renderTh('f', 'Fator', 'right')}
+                {renderTh('cod', 'COD')}
+                {renderTh('desc', 'PROD')}
+                {renderTh('gr', 'GRUPO')}
+                {renderTh('rt', 'RET')}
+                {renderTh('e', 'EMB')}
+                {renderTh('q', 'QTDE', 'right')}
+                {renderTh('pt', 'PL', 'right')}
+                {renderTh('f', 'FT', 'right')}
                 {renderTh('hl', 'HL', 'right')}
-                {renderTh('v', 'Valor (R$)', 'right')}
               </tr>
             </thead>
             <tbody>
               {sortedProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="px-4 py-10 text-center text-[#92939E]">
+                  <td colSpan={9} className="px-4 py-10 text-center text-[#92939E]">
                     Nenhum produto encontrado.
                   </td>
                 </tr>
@@ -637,20 +638,17 @@ export const SellInPanelView: React.FC<SellInPanelViewProps> = ({
                   <tr key={p.cod}>
                     <td className="tabular-nums text-xs text-[#92939E]">{p.cod}</td>
                     <td className="font-semibold text-[#F5F5F7] min-w-[190px]">{p.desc}</td>
-                    <td className="text-xs text-[#F5F5F7]/85">{cnCategory(p.g)}</td>
-                    <td className="text-xs text-[#92939E]">{p.s}</td>
                     <td className="text-xs text-[#92939E]">{p.gr}</td>
                     <td className="text-xs text-[#92939E]">{p.rt}</td>
                     <td className="text-xs text-[#92939E]">{p.e}</td>
                     <td className="text-right tabular-nums text-[#F5F5F7]/85">{fmt(p.q, 0)}</td>
                     <td className="text-right tabular-nums font-semibold text-[#F5F5F7]">
-                      {p.pt == null ? '—' : fmt(p.pt, 2)}
+                      {p.pt == null ? '—' : fmt(Math.round(p.pt), 0)}
                     </td>
                     <td className="text-right tabular-nums text-[#92939E]">{fmt(p.f, 3)}</td>
                     <td className="text-right tabular-nums font-bold text-[#22D3EE]">
                       {fmt(p.hl)}
                     </td>
-                    <td className="text-right tabular-nums text-[#F5F5F7]/85">{fmt(p.v)}</td>
                   </tr>
                 ))
               )}

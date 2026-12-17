@@ -159,7 +159,7 @@ export function exportSellInWorkbook(
     Embalagem: p.e,
     Marca: p.m,
     Qtde: p.q,
-    Paletes: p.pt == null ? null : +p.pt.toFixed(2),
+    Paletes: p.pt == null ? null : Math.round(p.pt),
     'Fator HL': p.f,
     HL: +p.hl.toFixed(4),
     'Valor (R$)': +p.v.toFixed(2),

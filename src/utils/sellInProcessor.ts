@@ -17,6 +17,7 @@ import {
   cnCategory,
   isoDate,
   NI,
+  normText,
   numeroBR,
   palOf,
   pkField,
@@ -38,21 +39,106 @@ export function detectSellInFileKind(rows: Record<string, unknown>[]): SellInFil
   return null;
 }
 
+export function findCaixasPalletKey(r0: Record<string, unknown> | undefined): string | null {
+  if (!r0) return null;
+  const keys = Object.keys(r0);
+
+  const exactTargets = [
+    'caixas pallet',
+    'caixa pallet',
+    'caixas/pallet',
+    'caixa/pallet',
+    'cx pallet',
+    'cx. pallet',
+    'cxs pallet',
+    'caixas por palete',
+    'caixas por pallet',
+    'caixas palete',
+    'caixa palete',
+    'cx palete',
+    'cx. palete',
+  ];
+  for (const target of exactTargets) {
+    const k = keys.find((key) => normText(key).replace(/\s+/g, ' ') === target);
+    if (k) return k;
+  }
+
+  // Coluna V no Excel é a 22ª coluna (índice 21 no array 0-based)
+  if (keys.length > 21) {
+    const vKey = keys[21];
+    const n = normText(vKey);
+    if (!n.includes('camada') && !n.includes('lastro')) {
+      return vKey;
+    }
+  }
+
+  const partial = keys.find((key) => {
+    const nk = normText(key);
+    return (
+      (nk.includes('caixa') || nk.includes('cx')) &&
+      (nk.includes('pal') || nk.includes('plet')) &&
+      !nk.includes('camada') &&
+      !nk.includes('lastro')
+    );
+  });
+  if (partial) return partial;
+
+  if (keys.length > 21) return keys[21];
+
+  return (
+    keys.find((key) => {
+      const nk = normText(key);
+      return (nk.includes('pallet') || nk.includes('palete')) && !nk.includes('camada');
+    }) || null
+  );
+}
+
 export function parseHectoRows(rows: Record<string, unknown>[]): Record<string, HectoEntry> {
   const out: Record<string, HectoEntry> = {};
   if (!rows.length) return out;
   const r0 = rows[0];
+  const keys = Object.keys(r0);
   const colCod = acharColuna(r0, ['Código', 'Codigo', 'COD']) || 'Código';
   const colFator = acharColunaExata(r0, 'Fator Hecto') || 'Fator Hecto';
   const colDesc = acharColuna(r0, ['Descrição', 'Descricao']) || 'Descrição';
   const colTipo = acharColuna(r0, ['Tipo Marca', 'Marca']) || 'Tipo Marca';
+  const colCxPallet = findCaixasPalletKey(r0);
+  const colV = keys.length > 21 ? keys[21] : null;
 
   rows.forEach((r) => {
     const cod = chave(r[colCod]);
     if (!cod) return;
+
+    let plVal: number | null = null;
+    if (colCxPallet && r[colCxPallet] != null && r[colCxPallet] !== '') {
+      const n = numeroBR(r[colCxPallet]);
+      if (n > 0) plVal = n;
+    }
+    if (plVal === null && colV && r[colV] != null && r[colV] !== '') {
+      const n = numeroBR(r[colV]);
+      if (n > 0) plVal = n;
+    }
+    if (plVal === null) {
+      for (const [k, v] of Object.entries(r)) {
+        const nk = normText(k);
+        if (
+          (nk.includes('caixa') || nk.includes('cx')) &&
+          (nk.includes('pal') || nk.includes('plet')) &&
+          !nk.includes('camada') &&
+          !nk.includes('lastro')
+        ) {
+          const n = numeroBR(v);
+          if (n > 0) {
+            plVal = n;
+            break;
+          }
+        }
+      }
+    }
+
     out[cod] = {
       f: numeroBR(r[colFator]),
-      pl: palOf(r),
+      pl: plVal,
       d: String(r[colDesc] ?? '').trim(),
       t: ttl(String(r[colTipo] ?? '').replace(/^\d+\s*-\s*/, '')),
     };
@@ -126,6 +212,8 @@ export function enrichNote(
     .toLowerCase()
     .replace(/^./, (c) => c.toUpperCase());
 
+  const pl = (h && h.pl) || (l && l.pl) || null;
+
   return {
     ...r,
     f: h ? h.f : null,
@@ -135,7 +223,7 @@ export function enrichNote(
     gr: (l && l.gr) || NI,
     rt: (l && l.rt) || NI,
     e: (l && l.e) || NI,
-    pl: (h && h.pl) || (l && l.pl) || null,
+    pl,
     m: (l && l.m) || fallbackMarca,
   };
 }
