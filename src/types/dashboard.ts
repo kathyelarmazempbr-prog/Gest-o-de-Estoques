@@ -131,6 +131,7 @@ export interface NoteFileMeta {
 export interface HectoEntry {
   f: number;
   pl: number | null;
+  colV?: number | null;
   d: string;
   t: string;
 }
@@ -206,8 +207,108 @@ export type SectionId =
   | 'estoque-custo'
   | 'estoque-fabrica'
   | 'estoque-toos'
+  | 'programacao-puxada'
   | 'sellin-painel'
   | 'sellin-metas';
+
+export interface PuxadaReportItem {
+  id: string;
+  pedido: string;
+  codProduto: string;
+  produto: string;
+  statusItem: string;
+  complemento: string;
+  realocacao: string;
+  ordemVenda: string;
+  remessa: string;
+  dataStatus: string;
+  palletsPedidoItem: number;
+  palletsMarcado: number;
+  skusItem: number;
+  skusMarcado: number;
+  hectoItem: number;
+  hectoMarcado: number;
+  pesoItem: number;
+}
+
+export interface PuxadaReportOrder {
+  pedido: string;
+  dataPuxada: string;
+  dataCriacao: string;
+  revenda: string;
+  comercial: string;
+  fabrica: string;
+  equipamentoPallets: number;
+  equipamentoEixos: number;
+  placaVeiculo: string;
+  numeroViagem: string;
+  palletsPedido: number;
+  hectoPedido: number;
+  pesoPedido: number;
+  origemPedido: string;
+  statusPedido: string;
+  numeroFreteFo: string;
+  palletsMarcadosTotal: number;
+  skusMarcadosTotal: number;
+  hectoMarcadosTotal: number;
+  itensMarcadosCount: number;
+  itens: PuxadaReportItem[];
+}
+
+export type PuxadaStatus = 'rascunho' | 'confirmada';
+
+export interface PuxadaReguaConfig {
+  minimo: number;
+  alvo: number;
+  maximo: number;
+}
+
+export interface PuxadaLoadItem {
+  id: string;
+  codProduto: string;
+  produto: string;
+  caixas: number;
+  pedido: string;
+  cxPalletAtlas?: number;
+  paletesManual?: number;
+  hectoManual?: number;
+}
+
+export interface PuxadaLoad {
+  id: string;
+  numero: number;
+  fabrica: string;
+  placa: string;
+  motorista: string;
+  motorista2?: string;
+  dataSaida: string;
+  dataPrevisao: string;
+  lancadaSistema: boolean;
+  chegou: boolean;
+  chegouEm: string;
+  editing?: boolean;
+  itens: PuxadaLoadItem[];
+}
+
+export interface PuxadaDocument {
+  id: string;
+  numero: number;
+  revenda: string;
+  status: PuxadaStatus;
+  anotacao: string;
+  regua: PuxadaReguaConfig;
+  cargas: PuxadaLoad[];
+  createdAt: string;
+  confirmedAt?: string;
+}
+
+export interface TempPuxadaState {
+  fileName: string;
+  importedAt: string;
+  orders: PuxadaReportOrder[];
+  puxadas: PuxadaDocument[];
+  nextNumber: number;
+}
 
 export type SavedReferenceKind = 'lista' | 'cad0111';
 

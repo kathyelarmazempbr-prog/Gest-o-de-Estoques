@@ -136,9 +136,12 @@ export function parseHectoRows(rows: Record<string, unknown>[]): Record<string, 
       }
     }
 
+    const colVVal = colV && r[colV] != null && r[colV] !== '' ? numeroBR(r[colV]) : 0;
+
     out[cod] = {
       f: numeroBR(r[colFator]),
       pl: plVal,
+      ...(colVVal > 0 ? { colV: colVVal } : {}),
       d: String(r[colDesc] ?? '').trim(),
       t: ttl(String(r[colTipo] ?? '').replace(/^\d+\s*-\s*/, '')),
     };

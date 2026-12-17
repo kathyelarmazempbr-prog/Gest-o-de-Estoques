@@ -13,6 +13,7 @@ import {
   Target,
   Trash2,
   TrendingUp,
+  Truck,
   Upload,
   Users,
   X,
@@ -28,6 +29,8 @@ import {
   NoteFileMeta,
   NoteRecord,
   ProductionEntry,
+  PuxadaDocument,
+  PuxadaReportOrder,
   SavedDailyReportPayload,
   SavedDailyReportsData,
   SavedReferenceKind,
@@ -35,6 +38,7 @@ import {
   SectionId,
   SellInMeta,
   SkuItem,
+  TempPuxadaState,
   ToosBaseRow,
   UserProfile,
   UserRole,
@@ -91,10 +95,16 @@ import { StockCentralView } from './components/StockCentralView';
 import { StockCostView } from './components/StockCostView';
 import { StockFactoryView } from './components/StockFactoryView';
 import { ToosView } from './components/ToosView';
+import { PuxadaScheduleView } from './components/PuxadaScheduleView';
 import { SellInPanelView } from './components/SellInPanelView';
 import { SellInMetasView } from './components/SellInMetasView';
 import { SellInProductDimKey } from './components/SellInSharedFilters';
 import { UserManagementModal } from './components/UserManagementModal';
+import {
+  clearTempPuxadaState,
+  loadTempPuxadaState,
+  saveTempPuxadaState,
+} from './utils/puxadaProcessor';
 import {
   clearSellInAllFiltersForTab,
   clearSellInProductFiltersForTab,
@@ -137,6 +147,7 @@ const SECTION_TITLES: Record<SectionId, { group: string; title: string }> = {
   'estoque-custo': { group: 'Gestão de Estoque', title: 'Custo de estoque' },
   'estoque-fabrica': { group: 'Gestão de Estoque', title: 'Estoque fábrica' },
   'estoque-toos': { group: 'Gestão de Estoque', title: 'Ressuprimento (TOOS)' },
+  'programacao-puxada': { group: 'Gestão de Estoque', title: 'Programação de puxada' },
   'sellin-painel': { group: 'Sell-In & Metas', title: 'Painel Sell-In' },
   'sellin-metas': { group: 'Sell-In & Metas', title: 'Metas de Sell-In' },
 };
@@ -246,6 +257,20 @@ export default function App() {
   >(createInitialStockFiltersByTab);
   const [toosBaseRows, setToosBaseRows] = useState<ToosBaseRow[]>([]);
   const [toosDemOverrides, setToosDemOverrides] = useState<Record<number, string>>({});
+  const [tempPuxadaState, setTempPuxadaState] = useState<TempPuxadaState>(() =>
+    loadTempPuxadaState()
+  );
+
+  const updateTempPuxadaState = useCallback(
+    (updater: (prev: TempPuxadaState) => TempPuxadaState) => {
+      setTempPuxadaState((prev) => {
+        const next = updater(prev);
+        saveTempPuxadaState(next);
+        return next;
+      });
+    },
+    []
+  );
 
   // Sell-In State
   const [notes, setNotes] = useState<NoteRecord[]>([]);
@@ -1638,6 +1663,11 @@ export default function App() {
           label: 'Ressuprimento TOOS',
           icon: <PackagePlus className="w-[18px] h-[18px] shrink-0" />,
         },
+        {
+          id: 'programacao-puxada',
+          label: 'Programação de puxada',
+          icon: <Truck className="w-[18px] h-[18px] shrink-0" />,
+        },
       ],
     },
     {
@@ -1717,6 +1747,14 @@ export default function App() {
         ? `${fmt(toosBaseRows.length)} produtos ativos (fora marketplace) · +2 HL de ressuprimento`
         : 'Reaproveita Lista, 01.11, 02.05.02 e Saída automaticamente';
     }
+    if (section === 'programacao-puxada') {
+      const markedSkus = tempPuxadaState.orders.reduce((s, o) => s + o.itensMarcadosCount, 0);
+      return tempPuxadaState.orders.length || tempPuxadaState.puxadas.length
+        ? `${fmt(tempPuxadaState.puxadas.length)} puxada(s) · ${fmt(
+            tempPuxadaState.orders.length
+          )} pedido(s) do Atlas e ${fmt(markedSkus)} item(ns) marcado(s) na fábrica`
+        : 'Carga da fábrica para a revenda, conferida contra a régua de estoque';
+    }
     if (section === 'sellin-painel') {
       return notes.length
         ? `${fmt(notes.length)} linhas de notas · ${noteFiles.length || 1} arquivo(s)`
@@ -1725,7 +1763,17 @@ export default function App() {
     return metas.length
       ? `${fmt(metas.length)} meta${metas.length === 1 ? '' : 's'} cadastrada${metas.length === 1 ? '' : 's'}`
       : 'Configure metas personalizadas por categoria, marca ou período';
-  }, [section, skus.length, fabrica, toosBaseRows.length, notes.length, noteFiles.length, metas.length]);
+  }, [
+    section,
+    skus.length,
+    fabrica,
+    toosBaseRows.length,
+    tempPuxadaState.orders,
+    tempPuxadaState.puxadas.length,
+    notes.length,
+    noteFiles.length,
+    metas.length,
+  ]);
 
   const importSummaryText = useMemo(() => {
     const parts: string[] = [];
@@ -2314,6 +2362,47 @@ export default function App() {
             }}
             onOpenImport={() => setImportOpen(true)}
             canEdit={canEdit}
+          />
+        )}
+
+        {section === 'programacao-puxada' && (
+          <PuxadaScheduleView
+            state={tempPuxadaState}
+            skus={skus}
+            hecto={activeHecto}
+            fabricaData={fabrica}
+            onImportAtlas={(fileName: string, orders: PuxadaReportOrder[]) => {
+              updateTempPuxadaState((prev) => ({
+                ...prev,
+                fileName,
+                importedAt: new Date().toISOString(),
+                orders,
+              }));
+            }}
+            onCreatePuxada={(doc: PuxadaDocument) => {
+              updateTempPuxadaState((prev) => ({
+                ...prev,
+                puxadas: [doc, ...prev.puxadas],
+                nextNumber: Math.max(prev.nextNumber + 1, doc.numero + 1),
+              }));
+            }}
+            onUpdatePuxada={(doc: PuxadaDocument) => {
+              updateTempPuxadaState((prev) => ({
+                ...prev,
+                puxadas: prev.puxadas.map((p) => (p.id === doc.id ? doc : p)),
+              }));
+            }}
+            onDeletePuxada={(id: string) => {
+              updateTempPuxadaState((prev) => ({
+                ...prev,
+                puxadas: prev.puxadas.filter((p) => p.id !== id),
+              }));
+              showToast('Puxada removida da programação temporária.');
+            }}
+            onClearTemp={() => {
+              setTempPuxadaState(clearTempPuxadaState());
+            }}
+            onToast={(msg) => showToast(msg)}
           />
         )}
 
